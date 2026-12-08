@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION} from './simulation';
+import {Simulation,IDLE_INPUT,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP} from './simulation';
 describe('continuous online arena',()=>{
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -18,15 +18,17 @@ describe('continuous online arena',()=>{
 });
 
 describe('expanded arena',()=>{
-  it('uses the same 144 cover blocks and 48 ice walls on every online client and server and keeps spawns clear',()=>{
+  it('uses the same 144 cover blocks, 48 ice walls and 28 floating platforms on every online client and server and keeps spawns clear',()=>{
     const a=new Simulation(1,true),b=new Simulation(2,true);
-    expect(a.obstacles).toHaveLength(192);expect(a.obstacles).toEqual(b.obstacles);
+    expect(a.obstacles).toHaveLength(220);expect(a.obstacles).toEqual(b.obstacles);
     expect(a.obstacles.filter(o=>o.kind==='ice')).toHaveLength(48);
     expect(a.obstacles.filter(o=>o.kind==='dense')).toHaveLength(38);
-    expect(Math.max(...a.obstacles.filter(o=>o.kind!=='ice').map(o=>o.height))).toBe(11.5);
-    expect(ARENA_MAP_VERSION).toBe('3');
-    for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
-    expect(a.crystals.every(c=>a.obstacles.every(o=>!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
+    expect(Math.max(...a.obstacles.filter(o=>o.kind!=='ice'&&o.kind!=='floating').map(o=>o.height))).toBe(11.5);
+    expect(a.obstacles.filter(o=>o.kind==='floating')).toHaveLength(28);
+    expect(Math.max(...a.obstacles.map(o=>o.height))).toBe(PARKOUR_TOP);
+    expect(ARENA_MAP_VERSION).toBe('5');
+    for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<2.73&&circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
+    expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
   });
   it('walks up a low step then jumps to a higher floor; solid cover stops rays',()=>{
@@ -87,4 +89,50 @@ it('authoritative online shot reaches 160m with gentle drop, no distance damage 
   expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:0});
   expect(b.hp).toBe(74);
   expect(hit!.arcRise).toBeGreaterThan(.5);
+});
+
+describe('floating ice parkour',()=>{
+  it('routes are inside the glacier, suspended, and every jump is reachable with ordinary sprint+jump',()=>{
+    const s=new Simulation(12,true),p=s.joinOnline();s.crystals=[];
+    for(const side of [-1,1] as const){
+      p.x=side*72;p.z=side===-1?-28:32;p.y=11.5;p.vy=0;
+      for(const b of parkourRoute(side)){
+        expect(Math.abs(b.x)+b.width/2).toBeLessThan(ONLINE_HALF_SIZE);
+        expect(Math.abs(b.z)+b.depth/2).toBeLessThan(ONLINE_HALF_SIZE);
+        expect(b.bottom).toBeGreaterThan(0);
+        for(let i=0;i<30&&Math.hypot(b.x-p.x,b.z-p.z)>.01;i++){
+          const dx=b.x-p.x,dz=b.z-p.z,scale=Math.max(.45,Math.hypot(dx,dz));
+          s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,sprint:true,jump:i===0,moveX:dx/scale,moveZ:-dz/scale}]]));
+        }
+        for(let i=0;i<20;i++)s.stepOnline(.05,new Map());
+        expect(p.x).toBeCloseTo(b.x,1);expect(p.z).toBeCloseTo(b.z,1);
+        expect(p.y).toBeCloseTo(b.height);expect(s.isGrounded(p)).toBe(true);
+      }
+      expect(p.y).toBeCloseTo(PARKOUR_TOP);
+    }
+  });
+  it('can walk and shoot below a suspended slab; ray and curved shot hit only its actual volume',()=>{
+    const s=new Simulation(7,true),p=s.joinOnline();
+    const slab={x:0,z:0,width:5,depth:5,bottom:5,height:6,kind:'floating' as const};
+    s.obstacles=[slab];s.crystals=[];p.x=-5;p.z=0;p.y=0;p.vy=0;
+    s.move(p,10,0,true);expect(p.x).toBeCloseTo(5);expect(p.y).toBe(0);
+    expect(rayObstacle({x:-5,y:2,z:0},{x:1,y:0,z:0},slab)).toBe(Infinity);
+    expect(rayObstacle({x:-5,y:5.5,z:0},{x:1,y:0,z:0},slab)).toBe(2.5);
+    expect(s.traceBullet({x:-5,y:2,z:0},{x:1,y:0,z:0},p.id).distance).toBeGreaterThan(100);
+    expect(s.traceBullet({x:-5,y:5.5,z:0},{x:1,y:0,z:0},p.id).distance).toBeCloseTo(2.5);
+  });
+  it('blocks upward head penetration, catches falling players on top and never inflicts fall damage',()=>{
+    const s=new Simulation(7,true),p=s.joinOnline();
+    s.obstacles=[{x:0,z:0,width:6,depth:6,bottom:3.5,height:4.5,kind:'floating'}];s.crystals=[];
+    p.x=p.z=p.y=p.vy=0;p.hp=73;p.shield=40;
+    for(let i=0;i<20;i++){s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,jump:i===0}]]));expect(p.y).toBeLessThanOrEqual(.771);}
+    p.y=42.3;p.vy=0;
+    for(let i=0;i<100;i++)s.stepOnline(.05,new Map());
+    expect(p.y).toBeCloseTo(4.5);expect(p.vy).toBe(0);
+    s.move(p,10,0,true);
+    for(let i=0;i<100;i++)s.stepOnline(.05,new Map());
+    expect(p.y).toBe(0);expect(p.hp).toBe(73);expect(p.shield).toBe(40);
+    p.y=50;p.x=84;p.z=84;s.move(p,50,50,true);
+    expect(Math.max(p.x,p.z)).toBeLessThanOrEqual(ONLINE_HALF_SIZE-.63+1e-8);
+  });
 });
