@@ -64,6 +64,11 @@ try{
   const a=await join(c1),b=await join(c2);
   await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
   assert.notEqual(a.snap.self,b.snap.self);
+  assert.deepEqual(a.snap.ranking.map(r=>[r.name,r.kills]),[['Test 1',0],['Test 2',0]]);
+  assert.equal(a.snap.ranking.filter(r=>r.self).length,1);
+  assert.equal(a.snap.ranking.find(r=>r.self).name,'Test 1');
+  assert.equal(b.snap.ranking.find(r=>r.self).name,'Test 2');
+  assert.ok(a.snap.ranking.every(r=>!('member' in r)));
   const self=()=>a.snap.actors.find(x=>x.id===a.snap.self);
   const before=self().shotsFired;
   const fire=()=>a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999}));
@@ -73,9 +78,11 @@ try{
   await until(()=>b.snap.actors.find(x=>x.id===a.snap.self)?.shotsFired>before,'remote shot replication');
   a.ws.send(JSON.stringify(idle));b.ws.close();
   await until(()=>a.snap.actors.length===1,'disconnect count');
+  assert.equal(a.snap.ranking.length,2,'offline users retain ranking');
   a.ws.close();
   const again=await join(c1);await until(()=>again.snap?.actors.length===1,'reconnect');
   assert.equal(again.snap.actors[0].kills,0);
+  assert.equal(again.snap.ranking.length,2);
   again.ws.close();
   const logout=await dispatch('/api/logout',{method:'POST',headers:{...headers,Cookie:c1},body:'{}'});assert.equal(logout.status,200);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,401);
