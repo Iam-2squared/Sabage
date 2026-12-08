@@ -23,19 +23,20 @@ export default {async fetch(req:Request,env:Env):Promise<Response>{
   const url=new URL(req.url),p=url.pathname;
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
   if(req.method==='POST'||p==='/api/arena'){if(req.headers.get('Origin')!==url.origin)return json({error:'forbidden'},403);}
+  let stage='route';
   try{
     if(p==='/api/login'&&req.method==='POST'){
       if(!req.headers.get('Content-Type')?.includes('application/json'))return json({error:'invalid'},400);
-      const length=Number(req.headers.get('Content-Length')??0);if(length>1024)return json({error:'invalid'},413);
+      stage='read-login';const length=Number(req.headers.get('Content-Length')??0);if(length>1024)return json({error:'invalid'},413);
       const reader=req.body?.getReader();if(!reader)return json({error:'invalid'},400);
       let size=0,raw='';const decoder=new TextDecoder();
       try{for(;;){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>1024){await reader.cancel();return json({error:'invalid'},413);}raw+=decoder.decode(next.value,{stream:true});}raw+=decoder.decode();}
       finally{reader.releaseLock();}
       const b=JSON.parse(raw);if(!/^20\d{2}(?:0[1-9]|[1-9][0-9])$/.test(b.cohortCode)||!Number.isInteger(b.attendanceNumber)||b.attendanceNumber<1||b.attendanceNumber>99||typeof b.accountPin!=='string'||!/^\d{4}$/.test(b.accountPin))return json({error:'invalid'},400);
-      const attemptId=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
-      const r=await kgs(env,'login',{cohortCode:b.cohortCode,attendanceNumber:b.attendanceNumber,accountPin:b.accountPin,attemptId});
+      stage='attempt-id';const attemptId=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+      stage='identity-login';const r=await kgs(env,'login',{cohortCode:b.cohortCode,attendanceNumber:b.attendanceNumber,accountPin:b.accountPin,attemptId});
       if(!r.token||!tokenPattern.test(r.token)||!validMember(r.member))return json({error:'identity'},401);
-      return json({member:{name:r.member.name}},200,{'Set-Cookie':sessionCookie(r.token,604800)});
+      stage='session-cookie';return json({member:{name:r.member.name}},200,{'Set-Cookie':sessionCookie(r.token,604800)});
     }
     const t=token(req);
     if(!t)return json({error:'login required'},401);
@@ -50,7 +51,7 @@ export default {async fetch(req:Request,env:Env):Promise<Response>{
       return stub.fetch(new Request('https://arena.internal/connect',{headers}));
     }
     return json({error:'not found'},404);
-  }catch{return json({error:'authentication failed'},401);}
+  }catch(error){console.warn('Sabage request failed:',stage,error instanceof Error?error.name:'UnknownError');return json({error:'authentication failed'},401);}
 }};
 export class Arena extends DurableObject<Env>{
   private sim=new Simulation(Date.now(),true);
