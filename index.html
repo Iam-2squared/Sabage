@@ -12,13 +12,14 @@
     <div id="app">
       <div id="world" aria-label="3Dバトルフィールド"></div>
       <section id="start-screen" class="screen">
-        <div class="masthead"><span class="wordmark">S /</span><span>SNOW. SHOOT. SURVIVE.</span><span>V1.0</span></div>
+        <div class="masthead"><span class="wordmark">S /</span><span>SNOW. SHOOT. SURVIVE.</span><span id="version">V2.0</span></div>
         <div class="start-content">
-          <p class="eyebrow"><span class="status-dot"></span> SOLO BATTLE ROYALE</p>
+          <p class="eyebrow"><span class="status-dot"></span> ONLINE FREE FOR ALL</p>
           <h1>Sabage<span class="title-dot">.</span></h1>
-          <p class="tagline">最後に残る、ひと玉へ。</p>
+          <p class="tagline">いつでも参戦、何度でも復活。</p>
+          <form id="kgs-login" hidden autocomplete="off"><label>期生コード<input id="cohort" inputmode="numeric" value="202511" pattern="[0-9]{6}" required maxlength="6"></label><label>出席番号<input id="attendance" inputmode="numeric" pattern="[0-9]{1,2}" required maxlength="2"></label><label>PIN<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" required maxlength="4" autocomplete="current-password"></label><button class="primary" type="submit">KGS LOGIN <span aria-hidden="true">↗</span></button></form><p id="login-message" role="status"></p><div id="signed-in" hidden><span id="account-name"></span><button id="logout" class="text-button" type="button">ログアウト</button></div>
           <button id="start" class="primary">START <span aria-hidden="true">↗</span></button>
-          <p class="match-note">あなた ＋ 19 BOT <span> / </span> 約3分</p>
+          <p class="match-note">オンライン / 終了時間なし</p>
         </div>
         <div class="start-footer"><span><b>左</b> スティックで移動・外周でダッシュ</span><span><b>右</b> 視点・射撃・スコープ・ジャンプ</span><span class="desktop-note">PC : WASD / マウス / SHIFT / SPACE / Q</span></div>
       </section>
@@ -26,9 +27,10 @@
         <div id="look-pad" aria-label="右側の視点操作エリア"></div>
         <div id="scope-mask" hidden aria-hidden="true"><div class="scope-ring"></div></div>
         <header class="battle-header">
-          <div class="alive-panel"><span class="mini-label">ALIVE</span><strong id="alive">20</strong><span class="bot-label">SOLO / BOT</span></div>
-          <div class="zone-panel"><span class="zone-icon">◎</span><div><span id="zone-label" class="mini-label">安全地帯 縮小まで</span><strong id="zone-time">00:25</strong></div></div>
+          <div class="alive-panel"><span id="player-label" class="mini-label">PLAYERS</span><strong id="alive">20</strong><span id="online-label" class="bot-label">ONLINE</span></div>
+          <div class="zone-panel"><span class="zone-icon">⌖</span><div><span id="zone-label" class="mini-label">TOTAL KILLS</span><strong id="zone-time">0</strong><span id="kill-name" class="mini-label"></span></div></div>
         </header>
+        <div id="respawn-message" hidden>RESPAWNING...</div><button id="leave-online" hidden class="text-button" type="button">EXIT</button>
         <div id="zone-warning" hidden>安全地帯の外です <span>中心へ移動</span></div>
         <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div id="hit" aria-live="polite"></div>

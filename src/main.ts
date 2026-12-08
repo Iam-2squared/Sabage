@@ -2,6 +2,7 @@ import './style.css';
 import { Controls } from './controls';
 import { GameRenderer } from './renderer';
 import { BattleAudio } from './audio';
+import { OnlineClient } from './online-client';
 import { Simulation } from './simulation';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -10,7 +11,11 @@ type Screen = 'start' | 'battle' | 'result';
 function boot() {
   const renderer = new GameRenderer(element('world'));
   const controls = new Controls(element('app'));
+  const online = !import.meta.env.DEV || new URLSearchParams(location.search).has('online');
+  const client = online ? new OnlineClient() : null;
   let simulation = new Simulation();
+  let lastSnapshot = 0, nextSend=0;
+  let connecting=false;
   let screen: Screen = 'start';
   let lastTime = performance.now();
   let hitUntil = 0;
@@ -29,6 +34,7 @@ function boot() {
   }
 
   function start() {
+    if(client){ void startOnline(); return; }
     audio.unlock();
     simulation = new Simulation();
     recoil = damageKick = 0;
@@ -56,15 +62,30 @@ function boot() {
     element('rematch').focus({ preventScroll: true });
   }
 
+  async function startOnline() {
+    if (!client?.member || connecting) return;
+    connecting=true; audio.unlock(); controls.reset(); element<HTMLButtonElement>('start').disabled=true;
+    element('login-message').textContent='接続中…';
+    try{
+      await client.connect();
+      simulation=new Simulation(2831,true);
+      lastSnapshot=-1;nextSend=0;oldHp=100;oldShield=0;recoil=damageKick=0;
+      controls.pitch=-0.055;setScreen('battle');element('login-message').textContent='';
+    }catch{element('login-message').textContent='接続できませんでした。再度STARTを押してください。';}
+    finally{connecting=false;element<HTMLButtonElement>('start').disabled=!client.member;}
+  }
+
   function home() {
-    simulation = new Simulation(2831);
+    client?.close();
+    simulation = new Simulation(2831,!!client);
+    if(client){simulation.joinOnline();}
     controls.reset();
     setScreen('start');
   }
 
   function updateHud(now: number) {
     const player = simulation.player;
-    element('alive').textContent = String(simulation.aliveCount);
+    element('alive').textContent = String(client ? simulation.actors.length : simulation.aliveCount);
     element('hp').textContent = String(Math.max(0, Math.ceil(player.hp)));
     element('shield').textContent = String(Math.ceil(player.shield));
     element('shield-fill').style.width = `${player.shield}%`;
@@ -74,10 +95,12 @@ function boot() {
     element('fire').dataset.shotsFired = String(player.shotsFired);
     element('scope-mask').hidden = !controls.scoped;
     element('battle-screen').classList.toggle('scoped', controls.scoped);
+    if(client){element('zone-time').textContent=String(player.kills);element('kill-name').textContent=client.member?.name??'';element('respawn-message').hidden=player.alive;}else{
     const remaining = Math.ceil(simulation.zoneNextIn);
     element('zone-time').textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
     element('zone-label').textContent = simulation.safeRadius <= 0 ? '安全地帯 消失' : simulation.zoneShrinking ? '安全地帯 縮小中' : '安全地帯 縮小まで';
-    const outside = Math.hypot(player.x, player.z) > simulation.safeRadius;
+    }
+    const outside = !client && Math.hypot(player.x, player.z) > simulation.safeRadius;
     element('zone-warning').hidden = !outside;
     for (const shot of simulation.shots) {
       if (shot.shooterId === player.id) {
@@ -106,6 +129,24 @@ function boot() {
     element('damage-vignette').style.opacity = String(now < damageUntil ? 0.9 : outside ? 0.35 : 0);
   }
 
+  if(client){
+    const form=element<HTMLFormElement>('kgs-login'),startButton=element<HTMLButtonElement>('start');
+    const authUi=()=>{form.hidden=!!client.member;startButton.hidden=!client.member;element('signed-in').hidden=!client.member;element('account-name').textContent=client.member?.name??'';};
+    startButton.hidden=true; authUi();
+    void client.session().then(authUi).catch(()=>{element('login-message').textContent='認証サーバーに接続できません。';});
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();const btn=form.querySelector('button')!;btn.disabled=true;
+      const pin=element<HTMLInputElement>('pin');
+      try{await client.login(element<HTMLInputElement>('cohort').value,Number(element<HTMLInputElement>('attendance').value),pin.value);element('login-message').textContent='';authUi();}
+      catch{element('login-message').textContent='ログインできません。番号・PINを確認してください。';}
+      finally{pin.value='';btn.disabled=false;}
+    });
+    element('logout').addEventListener('click',async()=>{try{await client.logout();home();authUi();}catch{element('login-message').textContent='ログアウトに失敗しました。再試行してください。';}});
+    element('leave-online').hidden=false;element('leave-online').addEventListener('click',()=>{home();authUi();});
+    client.onDisconnect=()=>{if(screen==='battle'){home();authUi();element('login-message').textContent='接続が切れました。STARTで再接続してください。';}};
+  }else{
+    element('player-label').textContent='ALIVE';element('online-label').textContent='SOLO / BOT';element('version').textContent='DEV';
+  }
   element('start').addEventListener('click', start);
   element('rematch').addEventListener('click', start);
   element('back').addEventListener('click', home);
@@ -124,7 +165,14 @@ function boot() {
       // Update the camera before reading the centre ray: swipes affect this shot immediately.
       recoil *= Math.exp(-42 * dt);
       damageKick *= Math.exp(-12 * dt);
-      renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
+      if(simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
+      if(client){
+        if(now>=nextSend){nextSend=now+50;client.send({moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped});}
+        const snap=client.snapshot;
+        if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=snap.actors.sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;updateHud(now);}
+        if(simulation.actors.length){element('scope-mask').hidden=!controls.scoped;element('battle-screen').classList.toggle('scoped',controls.scoped);renderer.render(simulation,viewYaw(),viewPitch(),dt,reducedMotion.matches?0:recoil,controls.scoped);simulation.shots=[];}
+        requestAnimationFrame(frame);return;
+      }
       const aim = renderer.getAim();
       const jump = dt > 0 && controls.consumeJump();
       const wasGrounded = simulation.isGrounded(simulation.player);

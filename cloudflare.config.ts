@@ -1,10 +1,9 @@
-import { defineConfig } from 'cf/config';
-
-// Static assets only: battles run locally against explicitly labelled BOTs.
+import {bindings,defineConfig,exports as workerExports} from 'cf/config';
 export default defineConfig({
-  accountId: '67105a5c437c2b54830d354914c1951b',
-  worker: {
-    name: 'sabage',
-    compatibilityDate: '2026-12-08',
-  },
+  accountId:'67105a5c437c2b54830d354914c1951b',
+  worker:{name:'sabage',compatibilityDate:'2026-12-08',entrypoint:'./worker/index.ts',
+    assets:{runWorkerFirst:['/api/*']},
+    env:{ASSETS:bindings.assets(),KGS_IDENTITY:bindings.worker({worker:'kgs01'}),ARENA:bindings.durableObject({worker:'sabage',exportName:'Arena'}),KGS_SABAGE_INTEGRATION_SECRET:bindings.secret()},
+    exports:{Arena:workerExports.durableObject({storage:'sqlite'})},
+  }
 });

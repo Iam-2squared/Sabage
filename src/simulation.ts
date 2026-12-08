@@ -105,7 +105,7 @@ export class Simulation {
   get zoneShrinking(): boolean { return this.elapsed >= ZONE_DELAY; }
   get zoneNextIn(): number { return Math.max(0, (this.zoneShrinking ? MATCH_SECONDS : ZONE_DELAY) - this.elapsed); }
 
-  constructor(seed = Date.now()) {
+  constructor(seed = Date.now(), readonly online = false) {
     this.randomState = seed >>> 0 || 1;
     this.crystalRandomState = (seed ^ 0x8ec2a6d5) >>> 0;
     const blocks: [number, number, number, number, number][] = [
@@ -123,6 +123,7 @@ export class Simulation {
       [-39, 40, 4, 3, 1.3], [47, 38, 4, 4, 2.1], [-53, -23, 4, 4, 1.5], [50, -21, 3, 3, 1.3],
     ];
     this.obstacles = blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
+    if (online) { this.spawnCrystals(32); return; }
     this.addActor(0, 26, true);
     for (let i = 1; i < 20; i++) {
       let x = 0, z = 0;
@@ -250,6 +251,7 @@ export class Simulation {
     if (actor.hp > 0) return;
     actor.alive = false;
     if (source && source.id !== actor.id) source.kills++;
+    if (this.online) return;
     if (actor.isPlayer) this.result = { won: false, rank: this.aliveCount + 1 };
     else if (this.player.alive && this.aliveCount === 1) this.result = { won: true, rank: 1 };
   }
@@ -325,6 +327,78 @@ export class Simulation {
       }
     }
   }
+  private nextOnlineId = 1;
+  private onlineCooldown = new Map<number, number>();
+  private respawnAt = new Map<number, number>();
+
+  joinOnline(kills = 0): Actor {
+    if (!this.online) throw new Error('Not an online arena');
+    const actor: Actor = {id:this.nextOnlineId++,isPlayer:true,x:0,z:0,y:0,vy:0,yaw:0,hp:100,shield:0,shotsFired:0,alive:true,kills};
+    this.respawnOnline(actor); this.actors.push(actor); return actor;
+  }
+
+  leaveOnline(id: number): void {
+    this.actors = this.actors.filter(a=>a.id!==id);
+    this.onlineCooldown.delete(id); this.respawnAt.delete(id);
+  }
+
+  private respawnOnline(actor: Actor): void {
+    for(let i=0;i<800;i++){
+      const x=(this.random()*2-1)*60,z=(this.random()*2-1)*60;
+      if(Math.hypot(x,z)>60 || this.blocked(x,z) || this.actors.some(a=>a.id!==actor.id&&a.alive&&Math.hypot(a.x-x,a.z-z)<5))continue;
+      actor.x=x;actor.z=z;break;
+    }
+    actor.y=0;actor.vy=0;actor.hp=100;actor.shield=0;actor.alive=true;
+    this.onlineCooldown.set(actor.id,0.5);
+  }
+
+  /** The server supplies validated controls, never client positions or damage. */
+  stepOnline(dt:number, inputs:Map<number,PlayerInput & {scoped?:boolean}>):void{
+    if(!this.online || !Number.isFinite(dt)||dt<=0)return;
+    this.shots=[];
+    dt=Math.min(dt,0.1);
+    this.elapsed+=dt;
+    if(this.elapsed>=this.nextCrystalWave){this.spawnCrystals(12);this.nextCrystalWave+=CRYSTAL_INTERVAL;}
+    for(const a of this.actors){
+      if(!a.alive){
+        if(!this.respawnAt.has(a.id))this.respawnAt.set(a.id,this.elapsed+1.5);
+        if(this.elapsed>=this.respawnAt.get(a.id)!){this.respawnOnline(a);this.respawnAt.delete(a.id);}
+        continue;
+      }
+      const input=inputs.get(a.id)??IDLE_INPUT;
+      const yaw=input.yaw, pitch=input.pitch;
+      a.yaw=yaw;
+      if(input.jump&&this.isGrounded(a))a.vy=7.2;
+      const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=input.sprint?SPRINT_SPEED:WALK_SPEED;
+      const fw=direction(yaw), right={x:Math.cos(yaw),z:-Math.sin(yaw)};
+      const steps=Math.max(1,Math.ceil(dt*60)),sub=dt/steps;
+      for(let i=0;i<steps;i++){
+        this.fall(a,sub);
+        this.move(a,(right.x*input.moveX+fw.x*input.moveZ)/scale*speed*sub,(right.z*input.moveX+fw.z*input.moveZ)/scale*speed*sub,true);
+      }
+      const remaining=(this.onlineCooldown.get(a.id)??0)-dt;
+      if(input.shoot&&remaining<=0){
+        const ray=direction(yaw,pitch);
+        // Reconstruct shoulder camera and collision on the server.
+        let origin:Vec3|undefined;
+        if(!('scoped' in input && input.scoped)){
+          const anchor={x:a.x,y:a.y+2.05,z:a.z};
+          const desired={x:anchor.x-ray.x*5.8+Math.cos(yaw)*0.7,y:Math.max(0.55,anchor.y-ray.y*5.8+0.5),z:anchor.z-ray.z*5.8-Math.sin(yaw)*0.7};
+          const offset={x:desired.x-anchor.x,y:desired.y-anchor.y,z:desired.z-anchor.z};
+          let distance=Math.hypot(offset.x,offset.y,offset.z);
+          const unit=normalise(offset);
+          for(const b of this.obstacles){
+            const hit=rayObstacle(anchor,unit,{...b,width:b.width+0.3,depth:b.depth+0.3,height:b.height+0.2});
+            if(hit>0&&hit<distance)distance=Math.max(0.2,hit-0.1);
+          }
+          origin=at(anchor,unit,distance);
+        }
+        this.fire(a,ray,origin);this.onlineCooldown.set(a.id,FIRE_INTERVAL+Math.max(-dt,remaining));
+      }else this.onlineCooldown.set(a.id,Math.max(0,remaining));
+    }
+    this.collectCrystals();
+  }
+
   private bot(actor: Actor, dt: number): void {
     const brain = this.brains[actor.id];
     brain.cooldown -= dt; brain.rethink -= dt;

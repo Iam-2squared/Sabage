@@ -195,6 +195,8 @@ export class GameRenderer {
       this.lastShots = null;
       for (const tracer of this.tracers) { tracer.life = 0; tracer.line.visible = false; }
     }
+    const activeIds = new Set(sim.actors.map(a=>a.id));
+    for (const [id,group] of this.actors) if(!activeIds.has(id)){this.scene.remove(group);this.actors.delete(id);}
     for (const actor of sim.actors) {
       let group = this.actors.get(actor.id);
       if (!group) { group = this.createActor(actor.isPlayer); this.actors.set(actor.id, group); }
@@ -221,7 +223,8 @@ export class GameRenderer {
       mesh.position.set(c.x, 0.85 + Math.sin(sim.elapsed * 2.6 + c.id) * 0.09, c.z);
       mesh.rotation.y = sim.elapsed * 1.7 + c.id;
     }
-    this.zoneMaterial.uniforms.radius.value = sim.safeRadius;
+    this.boundary.visible = this.boundaryWall.visible = !sim.online;
+    this.zoneMaterial.uniforms.radius.value = sim.online ? 1000 : sim.safeRadius;
     this.boundary.scale.setScalar(Math.max(sim.safeRadius, 0.01));
     this.boundaryWall.scale.set(Math.max(sim.safeRadius, 0.01), 1, Math.max(sim.safeRadius, 0.01));
 
