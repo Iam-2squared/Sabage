@@ -4,6 +4,7 @@ import { GameRenderer } from './renderer';
 import { BattleAudio } from './audio';
 import { OnlineClient, type RankingEntry } from './online-client';
 import { Simulation } from './simulation';
+import { Radar } from './radar';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Screen = 'start' | 'battle' | 'result';
@@ -11,6 +12,7 @@ type Screen = 'start' | 'battle' | 'result';
 function boot() {
   const renderer = new GameRenderer(element('world'));
   const controls = new Controls(element('app'));
+  const radar = new Radar(document.querySelector<SVGGElement>('#radar-dots')!);
   const online = !import.meta.env.DEV || new URLSearchParams(location.search).has('online');
   const client = online ? new OnlineClient() : null;
   let simulation = new Simulation();
@@ -84,7 +86,7 @@ function boot() {
       simulation=new Simulation(2831,true);
       lastSnapshot=-1;nextSend=0;oldHp=100;oldShield=0;recoil=damageKick=0;
       controls.pitch=-0.055;setScreen('battle');element('login-message').textContent='';
-    }catch{controls.releaseMouseLock();element('login-message').textContent='接続できませんでした。再度STARTを押してください。';}
+    }catch{controls.releaseMouseLock();element('login-message').textContent='接続できませんでした。ページを再読み込みしてからSTARTを押してください。';}
     finally{connecting=false;element<HTMLButtonElement>('start').disabled=!client.member;}
   }
 
@@ -188,7 +190,7 @@ function boot() {
         if(now>=nextSend){nextSend=now+50;client.send({moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped});}
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=snap.actors.sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;ranking=snap.ranking??[];updateHud(now);}
-        if(simulation.actors.length){element('scope-mask').hidden=!controls.scoped;element('battle-screen').classList.toggle('scoped',controls.scoped);renderer.render(simulation,viewYaw(),viewPitch(),dt,reducedMotion.matches?0:recoil,controls.scoped);simulation.shots=[];}
+        if(simulation.actors.length){radar.update(simulation.player,simulation.actors,controls.yaw);element('scope-mask').hidden=!controls.scoped;element('battle-screen').classList.toggle('scoped',controls.scoped);renderer.render(simulation,viewYaw(),viewPitch(),dt,reducedMotion.matches?0:recoil,controls.scoped);simulation.shots=[];}
         requestAnimationFrame(frame);return;
       }
       const aim = renderer.getAim();
@@ -199,6 +201,7 @@ function boot() {
         aimOrigin: aim.origin, aimDirection: aim.direction });
       if (jump && wasGrounded && simulation.player.vy > 0) audio.play('jump');
       updateHud(now);
+      radar.update(simulation.player,simulation.actors,controls.yaw);
       if (simulation.result) showResult();
       renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil, controls.scoped);
     } else if (screen === 'start' && (!client || client.member)) {

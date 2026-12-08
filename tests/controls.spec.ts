@@ -62,6 +62,8 @@ test.describe('mobile landscape', () => {
     for (const [width, height] of [[568, 320], [667, 320], [740, 360], [844, 390]]) {
       await page.setViewportSize({ width, height });
       const ammo = (await page.locator('.ammo-panel').boundingBox())!;
+      const radar=(await page.locator('#enemy-radar').boundingBox())!;
+      expect(radar.y+radar.height<=ammo.y||radar.x+radar.width<=ammo.x||ammo.x+ammo.width<=radar.x).toBe(true);
       const hp = (await page.locator('.health-panel').boundingBox())!;
       for (const selector of ['#joystick', '.alive-panel']) {
         const other = (await page.locator(selector).boundingBox())!;
@@ -98,6 +100,18 @@ test.describe('mobile landscape', () => {
     expect(fire!.x).toBeGreaterThan(422);
     await expect(page.locator('#world canvas')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test('radar marks living opponents red, rotates with yaw and removes dead contacts',async({page})=>{
+    await start(page,true);await isolateControls(page);
+    await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;s.actors[1].x=0;s.actors[1].z=-20;c.yaw=0;});
+    const dot=page.locator('#radar-dots [data-actor="1"]');
+    await expect(dot).toHaveAttribute('fill','#ff565f');
+    await expect.poll(async()=>Number(await dot.getAttribute('cy'))).toBeLessThan(78);
+    await page.evaluate(()=>{(window as any).__SABAGE__.controls.yaw=Math.PI;});
+    await expect(dot).toHaveAttribute('data-rear','true');
+    await page.evaluate(()=>{(window as any).__SABAGE__.simulation.actors[1].alive=false;});
+    await expect(dot).toHaveCount(0);
   });
 
   test('three simultaneous touches move, aim and fire; cancellation and blur release input', async ({ page, context }) => {

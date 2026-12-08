@@ -29,6 +29,7 @@ export const HEAD_DAMAGE = 52;
 export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
+export const ARENA_MAP_VERSION = '2';
 export const INITIAL_RADIUS = 64;
 export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
@@ -122,6 +123,20 @@ export class Simulation {
       [-16, -47, 4, 4, 1.7], [35, -43, 3, 3, 1.6], [-47, 24, 4, 4, 2.3], [51, 24, 3, 4, 1.5],
       [-39, 40, 4, 3, 1.3], [47, 38, 4, 4, 2.1], [-53, -23, 4, 4, 1.5], [50, -21, 3, 3, 1.3],
     ];
+    // The online arena shares this exact static layout between Worker and browser.
+    // Solid stepped platforms (up to 5m), three-sided shelters, and scattered cover.
+    if (online) blocks.push(
+      [13,-54,3,6,.75],[16.5,-54,4,6,2.1],[21.5,-54,6,6,4.4],[21.5,-49,6,1.5,1.4],[13,-59,2,2,2.6],
+      [-56,5,10,1.2,3.4],[-61,9,1.2,7,3.4],[-51,9,1.2,7,3.4],[-58,13.5,3,2,.9],[-54,13.5,3,2,1.8],
+      [24,7,5,5,1.1],[30,7,7,5,2.7],[30,13,7,5,5],[24,13,4,3,2.2],[34,10,1.2,4,2.8],
+      [-11,-56,3,6,.75],[-7.5,-56,4,6,2.1],[-2.5,-56,6,6,4.4],[-2.5,-51,6,1.5,1.4],[-11,-61,2,2,2.6],
+      [56,-1,10,1.2,3.4],[51,3,1.2,7,3.4],[61,3,1.2,7,3.4],[54,7.5,3,2,.9],[58,7.5,3,2,1.8],
+      [-28,7,5,5,1.1],[-22,7,7,5,2.7],[-22,13,7,5,5],[-28,13,4,3,2.2],[-18,10,1.2,4,2.8],
+      [-3,-32,3,6,.75],[.5,-32,4,6,2.1],[5.5,-32,6,6,4.4],[5.5,-27,6,1.5,1.4],[-3,-37,2,2,2.6],
+      [22,-21,10,1.2,3.4],[17,-17,1.2,7,3.4],[27,-17,1.2,7,3.4],[20,-12.5,3,2,.9],[24,-12.5,3,2,1.8],
+      [-6,28,2,7,3],[40,-2,6,3,1.1],[4,22,3,4,2.4],[-42,-18,7,1.3,3.6],
+      [-30,48,2,7,3],[-26,-50,6,3,1.1],[16,36,3,4,2.4],[-30,-30,7,1.3,3.6]
+    );
     this.obstacles = blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
     if (online) { this.spawnCrystals(32); return; }
     this.addActor(0, 26, true);
@@ -195,7 +210,9 @@ export class Simulation {
     const hits = this.obstacles.filter(b => b.height > actor.y + 0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
     if (!hits.length) return true;
     const top = Math.max(...hits.map(b => b.height));
-    // A jump into a nearby wall mantles up to 4m; normal walking and recoil never climb.
+    // Online low steps can be walked onto; higher floors require a jump.
+    if (this.online && climb && actor.isPlayer && this.isGrounded(actor) && top - actor.y <= 0.85) { actor.y = top; return true; }
+    // A jump into a nearby wall mantles up to 4m; recoil never climbs.
     if (climb && actor.isPlayer && actor.vy > 0 && actor.y > this.supportHeight(actor) + 0.25 && top - actor.y <= 3.8) {
       actor.y = top; actor.vy = 0; return true;
     }

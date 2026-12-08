@@ -26,6 +26,13 @@
       <section id="battle-screen" class="screen" hidden aria-label="バトル">
         <div id="look-pad" aria-label="右側の視点操作エリア"></div>
         <div id="scope-mask" hidden aria-hidden="true"><div class="scope-ring"></div></div>
+        <svg id="enemy-radar" viewBox="0 0 180 96" role="img" aria-label="敵の位置レーダー">
+          <path d="M12 78 A78 78 0 0 1 168 78 L168 94 H12 Z" fill="#102c34" fill-opacity=".76" stroke="#c6e6e2" stroke-opacity=".55"/>
+          <path d="M44 78 A46 46 0 0 1 136 78 M67 78 A23 23 0 0 1 113 78 M12 78H168 M90 0V69" fill="none" stroke="#b4d2d7" stroke-opacity=".25" stroke-width="1"/>
+          <path d="M90 5L86 12H94Z" fill="#d4e8e5" fill-opacity=".8"/>
+          <g id="radar-dots"></g>
+          <circle cx="90" cy="78" r="4.3" fill="#77f0db" stroke="#103941" stroke-width="1"/>
+        </svg>
         <header class="battle-header">
           <div class="alive-panel"><span id="player-label" class="mini-label">PLAYERS</span><strong id="alive">20</strong><span id="online-label" class="bot-label">ONLINE</span></div>
           <div class="zone-panel" id="legacy-zone"><span class="zone-icon">⌖</span><div><span id="zone-label" class="mini-label">TOTAL KILLS</span><strong id="zone-time">0</strong><span id="kill-name" class="mini-label"></span></div></div>

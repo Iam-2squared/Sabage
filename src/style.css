@@ -59,3 +59,7 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 #ranking-list li.self{color:var(--acid)}
 #ranking-own{border-top:1px solid #ffffff24;margin:4px 0 0;padding-top:4px;color:var(--acid);font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-height:340px){.auth-required h1,.auth-pending h1{font-size:40px;margin:5px 0 8px}.auth-required .masthead,.auth-pending .masthead{top:8px}.auth-required #kgs-login{grid-template-columns:1fr 1fr 1fr;gap:6px}.auth-required #kgs-login label:nth-child(3){grid-column:auto}#kgs-login input,#kgs-login select{height:34px}#kill-ranking{font-size:10px;padding:5px 7px}#ranking-list li{min-height:12px}}
+
+#enemy-radar{position:absolute;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:clamp(88px,18vw,160px);height:auto;pointer-events:none;filter:drop-shadow(0 2px 4px #102c3460)}
+@media(orientation:landscape) and (max-height:380px){.ammo-panel{top:calc(max(14px,env(safe-area-inset-top)) + clamp(48px,10vw,89px) + 4px)}}
+@media(orientation:portrait){#enemy-radar{width:86px}}

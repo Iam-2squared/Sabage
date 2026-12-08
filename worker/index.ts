@@ -1,5 +1,5 @@
 import {DurableObject} from 'cloudflare:workers';
-import {Simulation,IDLE_INPUT,type Actor,type PlayerInput} from '../src/simulation';
+import {Simulation,IDLE_INPUT,ARENA_MAP_VERSION,type Actor,type PlayerInput} from '../src/simulation';
 type Input=PlayerInput&{scoped?:boolean};
 type Member={id:string;name:string};
 type RankRow={member:string;name:string;kills:number};
@@ -45,6 +45,7 @@ export default {async fetch(req:Request,env:Env):Promise<Response>{
     if(p==='/api/logout'&&req.method==='POST'){await kgs(env,'logout',{token:t});return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});}
     if(p==='/api/session'&&req.method==='GET'){const r=await kgs(env,'verify',{token:t});if(!validMember(r.member))return json({error:'identity'},401);return json({member:{name:r.member.name}});}
     if(p==='/api/arena'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'){
+      if(url.searchParams.get('map')!==ARENA_MAP_VERSION)return json({error:'reload required'},409);
       const r=await kgs(env,'verify',{token:t});if(!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())return json({error:'identity'},401);
       const stub=env.ARENA.get(env.ARENA.idFromName('arena-v2'));
       const headers=new Headers(req.headers);
