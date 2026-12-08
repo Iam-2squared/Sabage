@@ -33,8 +33,12 @@ function boot() {
     controls.setEnabled(next === 'battle');
   }
 
-  function start() {
-    if(client){ void startOnline(); return; }
+  function start(event?: MouseEvent) {
+    const desktopClick = !!event && (event as PointerEvent).pointerType !== 'touch' && matchMedia('(any-pointer: fine)').matches;
+    if(client){
+      if(desktopClick && client.member && !connecting) controls.requestMouseLock();
+      void startOnline(); return;
+    }
     audio.unlock();
     simulation = new Simulation();
     recoil = damageKick = 0;
@@ -46,6 +50,7 @@ function boot() {
     hitUntil = damageUntil = 0;
     element('hit').textContent = '';
     setScreen('battle');
+    if (desktopClick) controls.requestMouseLock();
     renderer.render(simulation, controls.yaw, controls.pitch, 0);
     updateHud(performance.now());
     lastTime = performance.now();
@@ -71,7 +76,7 @@ function boot() {
       simulation=new Simulation(2831,true);
       lastSnapshot=-1;nextSend=0;oldHp=100;oldShield=0;recoil=damageKick=0;
       controls.pitch=-0.055;setScreen('battle');element('login-message').textContent='';
-    }catch{element('login-message').textContent='接続できませんでした。再度STARTを押してください。';}
+    }catch{controls.releaseMouseLock();element('login-message').textContent='接続できませんでした。再度STARTを押してください。';}
     finally{connecting=false;element<HTMLButtonElement>('start').disabled=!client.member;}
   }
 
