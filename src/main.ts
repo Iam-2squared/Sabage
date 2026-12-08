@@ -69,7 +69,7 @@ function boot() {
     try{
       await client.connect();
       simulation=new Simulation(2831,true);
-      lastSnapshot=0;nextSend=0;oldHp=100;oldShield=0;recoil=damageKick=0;
+      lastSnapshot=-1;nextSend=0;oldHp=100;oldShield=0;recoil=damageKick=0;
       controls.pitch=-0.055;setScreen('battle');element('login-message').textContent='';
     }catch{element('login-message').textContent='接続できませんでした。再度STARTを押してください。';}
     finally{connecting=false;element<HTMLButtonElement>('start').disabled=!client.member;}
@@ -77,8 +77,8 @@ function boot() {
 
   function home() {
     client?.close();
-    simulation = new Simulation(2831);
-    if(client){simulation.actors=simulation.actors.slice(0,1);simulation.crystals=[];}
+    simulation = new Simulation(2831,!!client);
+    if(client){simulation.joinOnline();}
     controls.reset();
     setScreen('start');
   }

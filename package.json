@@ -11,6 +11,7 @@
     "test:browser": "playwright test",
     "check:deploy": "npm install --no-save --package-lock=false @cloudflare/vite-plugin@2.0.0-rc.9 && SABAGE_CF_BUILD=1 cf deploy --dry-run",
     "deploy": "cf deploy --prebuilt",
+    "test:online": "node scripts/test-online.mjs",
     "test:public": "node scripts/smoke-public.mjs"
   },
   "dependencies": {

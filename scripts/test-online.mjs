@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import { Miniflare, Response } from 'miniflare';
+import { setTimeout as delay } from 'node:timers/promises';
+import { randomBytes } from 'node:crypto';
+const origin='https://sabage.example.test',secret=randomBytes(32).toString('hex');
+const sessions=new Map();
+const mf=new Miniflare({
+  modules:true,scriptPath:'.cloudflare/output/v1/workers/default/bundle/index.js',
+  compatibilityDate:'2026-12-08',
+  durableObjects:{ARENA:{className:'Arena',useSQLite:true}},
+  bindings:{KGS_SABAGE_INTEGRATION_SECRET:secret},
+  serviceBindings:{
+    ASSETS:()=>new Response('asset'),
+    async KGS_IDENTITY(req){
+      if(req.headers.get('Authorization')!=='Bearer '+secret)return new Response('forbidden',{status:404});
+      const op=new URL(req.url).pathname.split('/').at(-1),body=await req.json();
+      if(op==='login'){
+        if(![1,2].includes(body.attendanceNumber)||body.accountPin!=='0123')return new Response('wrong',{status:401});
+        const token=randomBytes(32).toString('base64url'),member={id:'synthetic-'+body.attendanceNumber,name:'Test '+body.attendanceNumber};
+        sessions.set(token,member);
+        return Response.json({member,token,expiresAt:new Date(Date.now()+60000).toISOString()});
+      }
+      if(op==='logout'){sessions.delete(body.token);return Response.json({ok:true});}
+      const member=sessions.get(body.token);
+      return member?Response.json({member,expiresAt:new Date(Date.now()+60000).toISOString()}):new Response('expired',{status:401});
+    }
+  }
+});
+const dispatch=(p,opts={})=>mf.dispatchFetch(origin+p,opts);
+const headers={Origin:origin,'Content-Type':'application/json'};
+const clients=[];
+async function login(n){
+  const r=await dispatch('/api/login',{method:'POST',headers,body:JSON.stringify({cohortCode:'202511',attendanceNumber:n,accountPin:'0123',member:{id:'forged'}})});
+  assert.equal(r.status,200);
+  const body=await r.json();assert.deepEqual(body,{member:{name:'Test '+n}});
+  const cookie=r.headers.get('Set-Cookie');assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Strict/);assert.match(cookie,/Secure/);
+  return cookie.split(';')[0];
+}
+async function join(cookie){
+  const r=await dispatch('/api/arena',{headers:{Origin:origin,Upgrade:'websocket',Cookie:cookie}});
+  assert.equal(r.status,101);
+  const ws=r.webSocket;assert.ok(ws);const c={ws,snap:null};clients.push(c);
+  ws.accept();ws.addEventListener('message',e=>{c.snap=JSON.parse(e.data);});return c;
+}
+async function until(check,label){
+  const start=Date.now();while(Date.now()-start<8000){if(check())return;await delay(25);}
+  throw Error('Timeout: '+label);
+}
+const idle={moveX:0,moveZ:0,yaw:0,pitch:0,shoot:false,sprint:false,jump:false,scoped:true};
+try{
+  assert.equal((await dispatch('/api/session')).status,401);
+  assert.equal((await dispatch('/api/arena',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
+  assert.equal((await dispatch('/api/login',{method:'POST',headers:{...headers,Origin:'https://other.test'},body:'{}'})).status,403);
+  const c1=await login(1),c2=await login(2);
+  assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,200);
+  const a=await join(c1),b=await join(c2);
+  await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
+  assert.notEqual(a.snap.self,b.snap.self);
+  const self=()=>a.snap.actors.find(x=>x.id===a.snap.self);
+  const before=self().shotsFired;
+  a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999}));
+  await until(()=>self().shotsFired>before,'server shot');
+  assert.equal(self().hp,100);assert.notEqual(self().kills,999);assert.ok(Math.abs(self().x)<75);
+  await until(()=>b.snap.actors.find(x=>x.id===a.snap.self)?.shotsFired>before,'remote shot replication');
+  a.ws.send(JSON.stringify(idle));b.ws.close();
+  await until(()=>a.snap.actors.length===1,'disconnect count');
+  a.ws.close();
+  const again=await join(c1);await until(()=>again.snap?.actors.length===1,'reconnect');
+  assert.equal(again.snap.actors[0].kills,0);
+  again.ws.close();
+  const logout=await dispatch('/api/logout',{method:'POST',headers:{...headers,Cookie:c1},body:'{}'});assert.equal(logout.status,200);
+  assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,401);
+  assert.equal((await dispatch('/api/arena',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,401);
+  console.log('PASS: real local Worker + SQLite Durable Object + two WebSocket clients; authentication, shared presence, shooting, spoof rejection, disconnect, reconnect, logout.');
+}finally{for(const c of clients)try{c.ws.close();}catch{}await mf.dispose();}

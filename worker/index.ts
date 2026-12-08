@@ -3,7 +3,7 @@ import {Simulation,IDLE_INPUT,type Actor,type PlayerInput} from '../src/simulati
 type Input=PlayerInput&{scoped?:boolean};
 type Member={id:string;name:string};
 type Peer={ws:WebSocket;actor:Actor;member:Member;token:string;expires:number;last:number;lastMessage:number;verifyAt:number;input:Input};
-type Env={ARENA:DurableObjectNamespace;ASSETS:Fetcher;KGS_SABAGE_INTEGRATION_SECRET:string};
+type Env={ARENA:DurableObjectNamespace;ASSETS:Fetcher;KGS_IDENTITY:Fetcher;KGS_SABAGE_INTEGRATION_SECRET:string};
 const KGS='https://kgs01.yosuke-gw.workers.dev/api/integrations/sabage/';
 const cookieName='__Host-sabage_session';
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -11,7 +11,7 @@ const json=(value:unknown,status=200,headers:Record<string,string>={})=>Response
 function token(req:Request){const value=(req.headers.get('Cookie')??'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1)??'';return tokenPattern.test(value)?value:'';}
 async function kgs(env:Env,op:string,body:unknown){
   if(!env.KGS_SABAGE_INTEGRATION_SECRET)throw Error('unavailable');
-  const r=await fetch(KGS+op,{method:'POST',headers:{'Authorization':'Bearer '+env.KGS_SABAGE_INTEGRATION_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error'});
+  const r=await env.KGS_IDENTITY.fetch(KGS+op,{method:'POST',headers:{'Authorization':'Bearer '+env.KGS_SABAGE_INTEGRATION_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error'});
   if(!r.ok)throw Error('identity');
   return await r.json() as {token?:string;member:Member;expiresAt:string};
 }
@@ -26,7 +26,11 @@ export default {async fetch(req:Request,env:Env):Promise<Response>{
   try{
     if(p==='/api/login'&&req.method==='POST'){
       if(!req.headers.get('Content-Type')?.includes('application/json'))return json({error:'invalid'},400);
-      const raw=await req.text();if(raw.length>1024)return json({error:'invalid'},400);
+      const length=Number(req.headers.get('Content-Length')??0);if(length>1024)return json({error:'invalid'},413);
+      const reader=req.body?.getReader();if(!reader)return json({error:'invalid'},400);
+      let size=0,raw='';const decoder=new TextDecoder();
+      try{for(;;){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>1024){await reader.cancel();return json({error:'invalid'},413);}raw+=decoder.decode(next.value,{stream:true});}raw+=decoder.decode();}
+      finally{reader.releaseLock();}
       const b=JSON.parse(raw);if(!/^20\d{2}(?:0[1-9]|[1-9][0-9])$/.test(b.cohortCode)||!Number.isInteger(b.attendanceNumber)||b.attendanceNumber<1||b.attendanceNumber>99||typeof b.accountPin!=='string'||!/^\d{4}$/.test(b.accountPin))return json({error:'invalid'},400);
       const attemptId=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
       const r=await kgs(env,'login',{cohortCode:b.cohortCode,attendanceNumber:b.attendanceNumber,accountPin:b.accountPin,attemptId});
@@ -38,9 +42,11 @@ export default {async fetch(req:Request,env:Env):Promise<Response>{
     if(p==='/api/logout'&&req.method==='POST'){await kgs(env,'logout',{token:t});return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});}
     if(p==='/api/session'&&req.method==='GET'){const r=await kgs(env,'verify',{token:t});if(!validMember(r.member))return json({error:'identity'},401);return json({member:{name:r.member.name}});}
     if(p==='/api/arena'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'){
-      const r=await kgs(env,'verify',{token:t});if(!validMember(r.member)||Date.parse(r.expiresAt)<=Date.now())return json({error:'identity'},401);
+      const r=await kgs(env,'verify',{token:t});if(!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())return json({error:'identity'},401);
       const stub=env.ARENA.get(env.ARENA.idFromName('arena-v2'));
-      const headers=new Headers({Upgrade:'websocket','x-member-id':r.member.id,'x-member-name':encodeURIComponent(r.member.name),'x-token':t,'x-expires':r.expiresAt});
+      const headers=new Headers(req.headers);
+      for(const name of ['Cookie','Authorization'])headers.delete(name);
+      headers.set('x-member-id',r.member.id);headers.set('x-member-name',encodeURIComponent(r.member.name));headers.set('x-token',t);headers.set('x-expires',r.expiresAt);
       return stub.fetch(new Request('https://arena.internal/connect',{headers}));
     }
     return json({error:'not found'},404);
@@ -53,6 +59,7 @@ export class Arena extends DurableObject<Env>{
   private lastTick=Date.now();private seq=0;
   constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');}
   async fetch(req:Request):Promise<Response>{
+    if(new URL(req.url).pathname!=='/connect'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({error:'not found'},404);
     const member={id:req.headers.get('x-member-id')??'',name:decodeURIComponent(req.headers.get('x-member-name')??'')};
     const t=req.headers.get('x-token')??'',expires=Date.parse(req.headers.get('x-expires')??'');
     if(!validMember(member)||!tokenPattern.test(t)||!Number.isFinite(expires)||expires<=Date.now())return json({error:'identity'},401);
@@ -75,7 +82,7 @@ export class Arena extends DurableObject<Env>{
     return new Response(null,{status:101,webSocket:client} as ResponseInit);
   }
   private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size&&this.timer){clearInterval(this.timer);this.timer=null;}}
-  private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');p.member=r.member;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
+  private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');p.member=r.member;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
   private broadcast(p:Peer,shots:unknown[]){
     try{p.ws.send(JSON.stringify({type:'snapshot',seq:this.seq,self:p.actor.id,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,shots}));}catch{this.remove(p);}
   }
