@@ -233,8 +233,10 @@ test.describe('mobile landscape', () => {
   });
 
   test('damage labels show actual numbers over enemies, blue shield and grey HP, then expire',async({page})=>{
+    // Keep the target stationary and isolate label verification from camera shake.
+    await page.emulateMedia({reducedMotion:'reduce'});
     await start(page,true);await isolateControls(page);
-    await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;const b=s.actors[1];b.x=0;b.z=-8;b.shield=10;b.hp=100;b.alive=true;s.actors.slice(2).forEach((a:any)=>a.alive=false);c.pitch=0;c.yaw=0;});
+    await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;s.bot=()=>{};const b=s.actors[1];b.x=0;b.z=-8;b.shield=10;b.hp=100;b.alive=true;s.actors.slice(2).forEach((a:any)=>a.alive=false);c.pitch=0;c.yaw=0;});
     await page.locator('#scope').tap();
     const cdp=await page.context().newCDPSession(page),fire=await center(page,'#fire');
     await touch(cdp,'touchStart',[{id:1,...fire}]);
