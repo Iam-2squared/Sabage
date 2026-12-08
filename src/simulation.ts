@@ -1,7 +1,6 @@
-import { ARENA_HALF, buildArena } from './arena-layout';
-/** Authoritative shared simulation; legacy local mode remains for regression tests. */
+/** The entire match is local: one human and nineteen explicitly labelled bots. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; kind?: 'ice' | 'terrace' | 'dense' | 'cargo' | 'ruin' | 'cover' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; kind?: 'ice' | 'terrace' | 'dense' }
 export interface Crystal { id: number; x: number; z: number }
 export interface Actor {
   id: number; isPlayer: boolean; x: number; z: number; yaw: number; y: number; vy: number;
@@ -30,8 +29,8 @@ export const HEAD_DAMAGE = 52;
 export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
-export const ONLINE_HALF_SIZE = ARENA_HALF;
-export const ARENA_MAP_VERSION = '4';
+export const ONLINE_HALF_SIZE = 86;
+export const ARENA_MAP_VERSION = '3';
 export const INITIAL_RADIUS = 64;
 export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
@@ -141,7 +140,33 @@ export class Simulation {
     );
     this.obstacles = blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
     if (online) {
-      this.obstacles=buildArena(this.obstacles);
+      // Two stacked fortresses: nested solid terraces form wide, continuous walkable ledges.
+      for (const [x,z] of [[-72,-28],[72,32]]) {
+        for(const [size,height] of [[20,.75],[15,3],[10,5.6],[5.5,8.2],[2.5,11.5]]) {
+          this.obstacles.push({x,z,width:size,depth:size,height,kind:'terrace'});
+        }
+      }
+      // Northern cover maze and southern ice-block yard. Alternating lanes stay open.
+      for(let row=0;row<4;row++)for(let col=0;col<5;col++){
+        const x=-14+col*7+(row%2?1:0),z=60+row*6;
+        const h=[1.05,2.7,3.5,1.65,2.3][(row*2+col)%5];
+        this.obstacles.push({x,z,width:col%2?4.3:3.2,depth:row%2?3.3:2.6,height:h,kind:'dense'});
+      }
+      for(let row=0;row<3;row++)for(let col=0;col<6;col++){
+        const x=-48+col*7+(row%2?1:0),z=-69-row*6;
+        const h=[3.6,1.3,2.1,4.2,1.7,2.9][(row+col)%6];
+        this.obstacles.push({x,z,width:row%2?4.1:3,depth:col%2?2.8:3.7,height:h,kind:'dense'});
+      }
+      // Continuous ice perimeter: overlapping solid segments, taller irregular peaks
+      // are rendered above them. The inner face is exactly at the movement boundary.
+      for(let side=0;side<4;side++)for(let i=0;i<12;i++){
+        const along=-88+i*16, thickness=8+((i*7+side*3)%5)*1.5;
+        const height=12+((i*11+side*5)%9);
+        const across=(ONLINE_HALF_SIZE+thickness/2)*(side%2?1:-1);
+        this.obstacles.push(side<2
+          ?{x:across,z:along,width:thickness,depth:16.5,height,kind:'ice'}
+          :{x:along,z:across,width:16.5,depth:thickness,height,kind:'ice'});
+      }
       this.spawnCrystals(32); return;
     }
     this.addActor(0, 26, true);

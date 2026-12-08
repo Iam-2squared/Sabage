@@ -1,7 +1,5 @@
 import * as THREE from 'three';
 import { Simulation, SNOWBALLS } from './simulation';
-import { coverGeometry, glacierGeometry } from './arena-geometry';
-import { snowTexture, surfaceTexture, skyDome } from './arena-art';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -14,10 +12,6 @@ export class GameRenderer {
   private readonly camera = new THREE.PerspectiveCamera(66, 1, 0.08, 300);
   private readonly actors = new Map<number, THREE.Group>();
   private readonly scenery = new THREE.Group();
-  private readonly sky = skyDome();
-  private readonly detailTexture = surfaceTexture();
-  private readonly grid: THREE.GridHelper;
-  private terrainTexture: THREE.Texture | null = null;
   private readonly crystalGeometry = new THREE.OctahedronGeometry(0.42, 0);
   private readonly crystalMaterial = new THREE.MeshLambertMaterial({ color: 0x20aaff, emissive: 0x1477c0, emissiveIntensity: 0.65, flatShading: true });
   private readonly crystalMeshes = new Map<number, THREE.Mesh>();
@@ -54,11 +48,9 @@ export class GameRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setClearColor(0xc5dadd);
-    this.scene.fog = new THREE.Fog(0xb3cedb, 105, 235);
-    this.scene.add(this.sky);
-    this.disposables.push(this.sky.geometry,this.sky.material);
-    this.scene.add(new THREE.HemisphereLight(0xe4f5ff, 0x7290a5, 1.65));
-    const sun = new THREE.DirectionalLight(0xfff5dc, 1.65);
+    this.scene.fog = new THREE.Fog(0xc5dadd, 82, 185);
+    this.scene.add(new THREE.HemisphereLight(0xe7fbff, 0x739895, 2.3));
+    const sun = new THREE.DirectionalLight(0xfff8df, 2.1);
     sun.position.set(-30, 60, 25);
     this.scene.add(sun);
     this.scene.add(this.scenery);
@@ -71,7 +63,7 @@ export class GameRenderer {
     this.scene.add(ground);
     this.disposables.push(groundGeometry, groundMaterial);
 
-    const grid = this.grid = new THREE.GridHelper(200, 40, 0x6f9b9d, 0x98b8b7);
+    const grid = new THREE.GridHelper(200, 40, 0x6f9b9d, 0x98b8b7);
     const gridMaterial = grid.material as THREE.Material;
     gridMaterial.transparent = true;
     gridMaterial.opacity = 0.23;
@@ -152,18 +144,45 @@ export class GameRenderer {
       }
       this.scenery.remove(child);
     }
-    this.terrainTexture?.dispose();this.terrainTexture=null;
-    this.grid.visible=!sim.online;
-    const material=new THREE.MeshLambertMaterial({vertexColors:true,map:this.detailTexture});
-    const cover=new THREE.Mesh(coverGeometry(sim.obstacles),material);
-    cover.name='exposed-cover';this.scenery.add(cover);
-    if(sim.online){
-      this.terrainTexture=snowTexture(sim.obstacles);
-      const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshLambertMaterial({map:this.terrainTexture}));
-      ground.name='snow-terrain';ground.rotation.x=-Math.PI/2;ground.position.y=-.01;
-      this.scenery.add(ground);
-      const glacier=new THREE.Mesh(glacierGeometry(),new THREE.MeshLambertMaterial({vertexColors:true,map:this.detailTexture}));
-      glacier.name='continuous-glacier';this.scenery.add(glacier);
+    // Two instanced draws for the full field, instead of two draws per obstacle.
+    const colors = [0x5d8186, 0x708b8b, 0x476d78];
+    const ice = sim.obstacles.filter(o=>o.kind==='ice');
+    const cover=sim.obstacles.filter(o=>o.kind!=='ice');
+    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),cover.length);
+    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed}),cover.length);
+    const pose = new THREE.Object3D();
+    cover.forEach((o,i)=>{
+      pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
+      boxes.setMatrixAt(i,pose.matrix);
+      const color = o.kind==='terrace' ? (o.height>=8?0x537d92:0x7095a3) : o.height>=4.4 ? 0x3d6473 : o.height<=1.1 ? 0x87a6a4 : colors[i%colors.length];
+      boxes.setColorAt(i,new THREE.Color(color));
+      pose.position.set(o.x,o.height+0.045,o.z);pose.scale.set(o.width+0.06,0.12,o.depth+0.06);pose.updateMatrix();
+      caps.setMatrixAt(i,pose.matrix);
+    });
+    boxes.instanceMatrix.needsUpdate=true;caps.instanceMatrix.needsUpdate=true;
+    boxes.computeBoundingSphere();caps.computeBoundingSphere();
+    this.scenery.add(boxes,caps);
+    if(ice.length){
+      const iceMaterial=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true});
+      const walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),iceMaterial,ice.length);
+      const peaks=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),ice.length*2);
+      const facets=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),ice.length);
+      const iceColors=[0x79bed8,0x9ad7ea,0x6caac9,0xb5e1ee];
+      ice.forEach((o,i)=>{
+        pose.rotation.set(0,0,0);pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
+        walls.setMatrixAt(i,pose.matrix);walls.setColorAt(i,new THREE.Color(iceColors[i%4]));
+        const alongZ=o.depth>o.width;
+        for(let j=0;j<2;j++){
+          const h=4+((i*3+j*5)%8),off=(j-.5)*7;
+          pose.position.set(o.x+(alongZ?0:off),o.height+h/2-.5,o.z+(alongZ?off:0));
+          pose.rotation.set(0,i*.73+j,0);pose.scale.set(Math.min(o.width,8)*.53,h,Math.min(o.depth,8)*.58);pose.updateMatrix();
+          peaks.setMatrixAt(i*2+j,pose.matrix);peaks.setColorAt(i*2+j,new THREE.Color(j?0xc5edf3:0x91cde3));
+        }
+        // Faceted ice embedded in the wall face, contained within the solid footprint.
+        pose.position.set(o.x,o.height*.57,o.z);pose.rotation.set(i*.21,i*.63,i*.17);pose.scale.set(o.width*.45,o.height*.42,o.depth*.45);pose.updateMatrix();
+        facets.setMatrixAt(i,pose.matrix);facets.setColorAt(i,new THREE.Color(0xb3e4ef));
+      });
+      for(const mesh of [walls,peaks,facets]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();this.scenery.add(mesh);}
     }
   }
 
@@ -238,7 +257,6 @@ export class GameRenderer {
 
     const player = sim.player;
     this.updateCamera(sim, yaw, pitch, scoped);
-    this.sky.position.copy(this.camera.position);
 
     for (const tracer of this.tracers) {
       tracer.life -= dt;
@@ -316,7 +334,6 @@ export class GameRenderer {
 
   dispose(): void {
     this.observer.disconnect();
-    this.terrainTexture?.dispose();this.detailTexture.dispose();
     for (const disposable of this.disposables) disposable.dispose();
     for (const child of this.scenery.children) {
       if (child instanceof THREE.Mesh) {
