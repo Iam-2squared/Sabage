@@ -1,7 +1,7 @@
 import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
 /** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; kind?: 'ice' | 'terrace' | 'dense' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; kind?: 'ice' | 'terrace' | 'dense' | 'floating' }
 export interface Crystal { id: number; x: number; z: number }
 export interface Actor {
   id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
@@ -31,7 +31,10 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '3';
+export const ARENA_MAP_VERSION = '5';
+export const PARKOUR_STEPS=14;
+export const PARKOUR_TOP=42.3;
+const BODY_HEIGHT=2.73;
 export const INITIAL_RADIUS = 64;
 export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
@@ -65,7 +68,7 @@ export function raySphere(origin: Vec3, ray: Vec3, center: Vec3, radius: number)
 /** A slab intersection also handles rays parallel to a wall. */
 export function rayObstacle(origin: Vec3, ray: Vec3, box: Obstacle): number {
   let near = 0, far = Infinity;
-  const mins = [box.x - box.width / 2, 0, box.z - box.depth / 2];
+  const mins = [box.x - box.width / 2, box.bottom??0, box.z - box.depth / 2];
   const maxs = [box.x + box.width / 2, box.height, box.z + box.depth / 2];
   const starts = [origin.x, origin.y, origin.z], dirs = [ray.x, ray.y, ray.z];
   for (let axis = 0; axis < 3; axis++) {
@@ -85,6 +88,17 @@ export function circleTouchesObstacle(x: number, z: number, radius: number, box:
   const nearestX = Math.max(box.x - box.width / 2, Math.min(x, box.x + box.width / 2));
   const nearestZ = Math.max(box.z - box.depth / 2, Math.min(z, box.z + box.depth / 2));
   return (x - nearestX) ** 2 + (z - nearestZ) ** 2 < radius ** 2;
+}
+
+/** Two ascending routes start on the existing fortress summits and turn inward.
+ * height is the walkable top; bottom is the actual underside, not ground. */
+export function parkourRoute(side:-1|1):Obstacle[]{
+  const x0=side*72,z0=side===-1?-28:32;
+  return Array.from({length:PARKOUR_STEPS},(_,k)=>{
+    const i=k+1, x=x0-side*6*Math.min(10,i),z=z0-side*6*Math.max(0,i-10);
+    const height=Number((11.5+2.2*i).toFixed(1)),size=i===PARKOUR_STEPS?6.4:4.8;
+    return{x,z,width:size,depth:size,height,bottom:height-1.05,kind:'floating' as const};
+  });
 }
 
 export class Simulation {
@@ -167,6 +181,7 @@ export class Simulation {
           ?{x:across,z:along,width:thickness,depth:16.5,height,kind:'ice'}
           :{x:along,z:across,width:16.5,depth:thickness,height,kind:'ice'});
       }
+      this.obstacles.push(...parkourRoute(-1),...parkourRoute(1));
       this.spawnCrystals(32); return;
     }
     this.addActor(0, 26, true);
@@ -210,7 +225,7 @@ export class Simulation {
       const angle = this.crystalRandom() * Math.PI * 2, distance = Math.sqrt(this.crystalRandom()) * radius;
       const x = this.online ? (this.crystalRandom()*2-1)*radius : Math.cos(angle)*distance;
       const z = this.online ? (this.crystalRandom()*2-1)*radius : Math.sin(angle)*distance;
-      if (this.obstacles.some(b => circleTouchesObstacle(x, z, 0.9, b))) continue;
+      if (this.obstacles.some(b => (b.bottom??0)<1.8 && circleTouchesObstacle(x, z, 0.9, b))) continue;
       if (this.actors.some(a => a.alive && Math.hypot(a.x - x, a.z - z) < 2)) continue;
       if (this.crystals.some(c => Math.hypot(c.x - x, c.z - z) < 1.8)) continue;
       this.crystals.push({ id: ++this.crystalId, x, z }); added++;
@@ -239,13 +254,14 @@ export class Simulation {
 
   private tryStep(actor: Actor, x: number, z: number, climb: boolean): boolean {
     if (this.online && this.obstacles.some(b=>b.kind==='ice' && circleTouchesObstacle(x,z,BODY_RADIUS,b))) return false;
-    const hits = this.obstacles.filter(b => b.height > actor.y + 0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
+    const hits = this.obstacles.filter(b => b.height > actor.y + 0.001 && (b.bottom??0)<actor.y+BODY_HEIGHT-0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
     if (!hits.length) return true;
     const top = Math.max(...hits.map(b => b.height));
+    const room = () => !this.obstacles.some(b=>b.height>top+.001&&(b.bottom??0)<top+BODY_HEIGHT-.001&&circleTouchesObstacle(x,z,BODY_RADIUS,b));
     // Online low steps can be walked onto; higher floors require a jump.
-    if (this.online && climb && actor.isPlayer && this.isGrounded(actor) && top - actor.y <= 0.85) { actor.y = top; return true; }
+    if (this.online && climb && actor.isPlayer && this.isGrounded(actor) && top - actor.y <= 0.85 && room()) { actor.y = top; return true; }
     // A jump into a nearby wall mantles up to 4m; recoil never climbs.
-    if (climb && actor.isPlayer && actor.vy > 0 && actor.y > this.supportHeight(actor) + 0.25 && top - actor.y <= 3.8) {
+    if (climb && actor.isPlayer && actor.vy > 0 && actor.y > this.supportHeight(actor) + 0.25 && top - actor.y <= 3.8 && room()) {
       actor.y = top; actor.vy = 0; return true;
     }
     return false;
@@ -255,7 +271,16 @@ export class Simulation {
     const floor = this.supportHeight(actor);
     if (actor.vy === 0 && actor.y <= floor + 0.001) { actor.y = floor; return; }
     actor.vy -= 14 * dt;
-    const next = actor.y + actor.vy * dt;
+    let next = actor.y + actor.vy * dt;
+    if(actor.vy>0){
+      for(const b of this.obstacles){
+        const bottom=b.bottom??0;
+        if(bottom<=0||!circleTouchesObstacle(actor.x,actor.z,BODY_RADIUS,b))continue;
+        const ceiling=bottom-BODY_HEIGHT;
+        if(actor.y<=ceiling+.001&&next>ceiling){next=Math.max(actor.y,ceiling);actor.vy=0;}
+      }
+    }
+    // Landing only resets vertical velocity: no fall damage, regardless of height.
     if (actor.vy <= 0 && next <= floor) { actor.y = floor; actor.vy = 0; }
     else actor.y = Math.max(0, next);
   }
@@ -298,7 +323,7 @@ export class Simulation {
   traceBullet(origin:Vec3,ray:Vec3,excludeId:number):RayHit{
     let hit:RayHit={distance:groundDistance(origin,ray),actor:null,headshot:false};
     for(const b of this.obstacles){
-      const min={x:b.x-b.width/2,y:0,z:b.z-b.depth/2},max={x:b.x+b.width/2,y:b.height,z:b.z+b.depth/2};
+      const min={x:b.x-b.width/2,y:b.bottom??0,z:b.z-b.depth/2},max={x:b.x+b.width/2,y:b.height,z:b.z+b.depth/2};
       const t=arcIntervals(origin,ray,{min,max},hit.distance)[0]?.[0]??Infinity;
       if(t<hit.distance)hit={distance:t,actor:null,headshot:false};
     }
@@ -422,7 +447,7 @@ export class Simulation {
 
   private respawnOnline(actor: Actor): void {
     const limit=ONLINE_HALF_SIZE-6;
-    const clear=(x:number,z:number)=>!this.obstacles.some(o=>circleTouchesObstacle(x,z,1.4,o));
+    const clear=(x:number,z:number)=>!this.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(x,z,1.4,o));
     const separated=(x:number,z:number)=>this.actors.every(a=>a.id===actor.id||!a.alive||Math.hypot(a.x-x,a.z-z)>=5);
     let found=false;
     for(let i=0;i<800;i++){
@@ -479,7 +504,7 @@ export class Simulation {
           let distance=Math.hypot(offset.x,offset.y,offset.z);
           const unit=normalise(offset);
           for(const b of this.obstacles){
-            const hit=rayObstacle(anchor,unit,{...b,width:b.width+0.3,depth:b.depth+0.3,height:b.height+0.2});
+            const hit=rayObstacle(anchor,unit,{...b,width:b.width+0.3,depth:b.depth+0.3,height:b.height+0.2,bottom:(b.bottom??0)-0.2});
             if(hit>0&&hit<distance)distance=Math.max(0.2,hit-0.1);
           }
           origin=at(anchor,unit,distance);

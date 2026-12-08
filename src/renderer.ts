@@ -153,9 +153,10 @@ export class GameRenderer {
     const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed}),cover.length);
     const pose = new THREE.Object3D();
     cover.forEach((o,i)=>{
-      pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
+      const bottom=o.bottom??0;
+      pose.position.set(o.x,(bottom+o.height)/2,o.z);pose.scale.set(o.width,o.height-bottom,o.depth);pose.updateMatrix();
       boxes.setMatrixAt(i,pose.matrix);
-      const color = o.kind==='terrace' ? (o.height>=8?0x537d92:0x7095a3) : o.height>=4.4 ? 0x3d6473 : o.height<=1.1 ? 0x87a6a4 : colors[i%colors.length];
+      const color = o.kind==='floating' ? (o.width>6?0x57bbd5:0x71b3cf) : o.kind==='terrace' ? (o.height>=8?0x537d92:0x7095a3) : o.height>=4.4 ? 0x3d6473 : o.height<=1.1 ? 0x87a6a4 : colors[i%colors.length];
       boxes.setColorAt(i,new THREE.Color(color));
       pose.position.set(o.x,o.height+0.045,o.z);pose.scale.set(o.width+0.06,0.12,o.depth+0.06);pose.updateMatrix();
       caps.setMatrixAt(i,pose.matrix);
@@ -191,7 +192,7 @@ export class GameRenderer {
   private cameraDistance(sim: Simulation, origin: THREE.Vector3, direction: THREE.Vector3, maxDistance: number): number {
     let distance = maxDistance;
     for (const box of sim.obstacles) {
-      const min = [box.x - box.width / 2 - 0.15, -0.2, box.z - box.depth / 2 - 0.15];
+      const min = [box.x - box.width / 2 - 0.15, (box.bottom??0)-0.2, box.z - box.depth / 2 - 0.15];
       const max = [box.x + box.width / 2 + 0.15, box.height + 0.2, box.z + box.depth / 2 + 0.15];
       const o = [origin.x, origin.y, origin.z];
       const d = [direction.x, direction.y, direction.z];
