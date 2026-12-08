@@ -76,6 +76,7 @@ export class Arena extends DurableObject<Env>{
     this.ctx.storage.sql.exec('INSERT OR IGNORE INTO totals(member,kills) VALUES(?,0)',member.id);
     this.saveName(member);
     const actor=this.sim.joinOnline(rows[0]?.kills??0);
+    actor.displayName=member.name;
     const pair=new WebSocketPair(),client=pair[0],ws=pair[1];ws.accept();
     const now=Date.now(),peer:Peer={ws,actor,member,token:t,expires,last:now,lastMessage:0,verifyAt:now+120000,input:{...IDLE_INPUT}};
     this.peers.set(member.id,peer);
@@ -91,7 +92,7 @@ export class Arena extends DurableObject<Env>{
     return new Response(null,{status:101,webSocket:client} as ResponseInit);
   }
   private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size&&this.timer){clearInterval(this.timer);this.timer=null;}}
-  private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');if(p.member.name!==r.member.name)this.saveName(r.member);p.member=r.member;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
+  private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');if(p.member.name!==r.member.name)this.saveName(r.member);p.member=r.member;p.actor.displayName=r.member.name;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
   private broadcast(p:Peer,shots:unknown[]){
     try{p.ws.send(JSON.stringify({type:'snapshot',seq:this.seq,self:p.actor.id,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,ranking:this.leaders.map((r,i)=>({rank:i+1,name:r.name,kills:r.kills,self:r.member===p.member.id})),shots}));}catch{this.remove(p);}
   }

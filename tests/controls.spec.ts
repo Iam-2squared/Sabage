@@ -232,6 +232,29 @@ test.describe('mobile landscape', () => {
     await expect.poll(async()=> (await state(page)).firing).toBe(false);
   });
 
+  test('player names follow heads, hide behind cover and on death, and render names as text',async({page})=>{
+    await start(page,true);await isolateControls(page);
+    await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;s.bot=()=>{};s.player.displayName='Me';const b=s.actors[1];b.x=0;b.z=-12;b.displayName='雪 <b>Test</b>';c.yaw=0;c.pitch=0;});
+    const own=page.locator('#player-names [data-actor="0"]'),enemy=page.locator('#player-names [data-actor="1"]');
+    await expect(own).toHaveText('Me');await expect(own).toBeVisible();
+    await expect(enemy).toHaveText('雪 <b>Test</b>');await expect(enemy).toBeVisible();await expect(enemy.locator('b')).toHaveCount(0);
+    const before=await enemy.boundingBox();
+    await page.evaluate(()=>{(window as any).__SABAGE__.simulation.actors[1].x=3;});
+    await expect.poll(async()=> (await enemy.boundingBox())!.x).toBeGreaterThan(before!.x+10);
+    await page.evaluate(()=>{const s=(window as any).__SABAGE__.simulation;s.obstacles=[{x:1.5,z:-6,width:8,depth:2,height:5}];});
+    await expect(enemy).toBeHidden();
+    await page.evaluate(()=>{(window as any).__SABAGE__.simulation.obstacles=[];});
+    await expect(enemy).toBeVisible();
+    await page.locator('#scope').tap();await expect(own).toHaveCount(0);
+    await page.locator('#scope').tap();await expect(own).toBeVisible();
+    await page.evaluate(()=>{(window as any).__SABAGE__.simulation.actors[1].alive=false;});
+    await expect(enemy).toHaveCount(0);
+    await page.evaluate(()=>{(window as any).__SABAGE__.simulation.actors[1].alive=true;});
+    await expect(enemy).toBeVisible();
+    await page.evaluate(()=>{const s=(window as any).__SABAGE__.simulation;s.actors=s.actors.filter((a:any)=>a.id!==1);});
+    await expect(enemy).toHaveCount(0);
+  });
+
   test('damage labels show actual numbers over enemies, blue shield and grey HP, then expire',async({page})=>{
     // Keep the target stationary and isolate label verification from camera shake.
     await page.emulateMedia({reducedMotion:'reduce'});
