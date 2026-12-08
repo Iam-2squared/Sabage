@@ -15,11 +15,11 @@ function boot() {
   let lastTime = performance.now();
   let hitUntil = 0;
   let damageUntil = 0;
-  let oldHp = 100;
+  let oldHp = 100, oldShield = 0;
   const audio = new BattleAudio();
   let recoil = 0, damageKick = 0, lastDamageEffect = -Infinity;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const viewPitch = () => Math.max(-0.85, Math.min(0.95, controls.pitch + (reducedMotion.matches ? 0 : recoil * 0.023 + Math.sin(damageKick * 19) * damageKick * 0.014)));
+  const viewPitch = () => Math.max(-0.85, Math.min(0.95, controls.pitch + (reducedMotion.matches ? 0 : recoil * 0.085 + Math.sin(damageKick * 19) * damageKick * 0.014)));
   const viewYaw = () => controls.yaw + (reducedMotion.matches ? 0 : Math.sin(damageKick * 31) * damageKick * 0.012);
 
   function setScreen(next: Screen) {
@@ -36,7 +36,7 @@ function boot() {
     document.querySelector('.health-panel')?.classList.remove('damage-shake');
     controls.reset();
     controls.pitch = -0.055;
-    oldHp = 100;
+    oldHp = 100; oldShield = 0;
     hitUntil = damageUntil = 0;
     element('hit').textContent = '';
     setScreen('battle');
@@ -66,6 +66,9 @@ function boot() {
     const player = simulation.player;
     element('alive').textContent = String(simulation.aliveCount);
     element('hp').textContent = String(Math.max(0, Math.ceil(player.hp)));
+    element('shield').textContent = String(Math.ceil(player.shield));
+    element('shield-fill').style.width = `${player.shield}%`;
+    if (player.shield > oldShield) audio.play('pickup');
     element('health-fill').style.width = `${Math.max(0, player.hp)}%`;
     element('health-fill').style.background = player.hp < 30 ? '#ff8c8c' : 'var(--acid)';
     element('ammo').textContent = String(player.ammo);
@@ -87,7 +90,7 @@ function boot() {
         hitUntil = now + 260;
       }
     }
-    if (player.hp < oldHp) {
+    if (player.hp < oldHp || player.shield < oldShield) {
       damageUntil = now + 180;
       const bulletHit = simulation.shots.some(shot => shot.hitId === player.id);
       if (bulletHit || now - lastDamageEffect > 450) {
@@ -98,7 +101,7 @@ function boot() {
       }
     }
     if (now - lastDamageEffect > 260) document.querySelector('.health-panel')?.classList.remove('damage-shake');
-    oldHp = player.hp;
+    oldHp = player.hp; oldShield = player.shield;
     if (now > hitUntil) element('hit').textContent = '';
     element('damage-vignette').style.opacity = String(now < damageUntil ? 0.9 : outside ? 0.35 : 0);
   }
@@ -119,16 +122,16 @@ function boot() {
     lastTime = now;
     if (screen === 'battle') {
       // Update the camera before reading the centre ray: swipes affect this shot immediately.
-      recoil *= Math.exp(-30 * dt);
+      recoil *= Math.exp(-42 * dt);
       damageKick *= Math.exp(-12 * dt);
       renderer.updateCamera(simulation, viewYaw(), viewPitch());
       const aim = renderer.getAim();
       const jump = dt > 0 && controls.consumeJump();
-      const wasGrounded = simulation.player.y === 0;
+      const wasGrounded = simulation.isGrounded(simulation.player);
       simulation.update(dt, { moveX: controls.moveX, moveZ: controls.moveY, yaw: controls.yaw, pitch: controls.pitch,
         shoot: controls.firing, sprint: controls.sprint, reload: controls.consumeReload(), jump,
         aimOrigin: aim.origin, aimDirection: aim.direction });
-      if (jump && wasGrounded && simulation.player.y > 0) audio.play('jump');
+      if (jump && wasGrounded && simulation.player.vy > 0) audio.play('jump');
       updateHud(now);
       if (simulation.result) showResult();
       renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil);

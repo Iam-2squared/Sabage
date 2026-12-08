@@ -6,7 +6,7 @@ import {
 
 function duel() {
   const sim = new Simulation(42);
-  sim.obstacles = [];
+  sim.obstacles = []; sim.crystals = [];
   sim.actors.forEach(a => { a.alive = a.id < 2; });
   sim.player.x = 0; sim.player.z = 0;
   sim.actors[1].x = 0; sim.actors[1].z = -10;
@@ -160,5 +160,58 @@ describe('jump', () => {
     const head = sim.trace({ x: 0, y: 2.38 + sim.player.y, z: 10 }, direction(0), 1);
     expect(head.actor?.id).toBe(0); expect(head.headshot).toBe(true);
     sim.update(1); expect(sim.player.y).toBe(0); expect(sim.player.vy).toBe(0);
+  });
+});
+
+describe('shield, climbing and recoil', () => {
+  it('starts with 48 obstacles and 32 valid crystals; spawns fresh items every ten seconds', () => {
+    const sim = new Simulation(73);
+    expect(sim.obstacles).toHaveLength(48);
+    expect(sim.crystals).toHaveLength(32);
+    const ids = new Set(sim.crystals.map(c => c.id));
+    expect(sim.crystals.every(c => sim.obstacles.every(b => !circleTouchesObstacle(c.x,c.z,0.9,b)))).toBe(true);
+    sim.actors.slice(1).forEach(a => a.alive = false);
+    for(let i=0;i<10;i++) sim.update(1);
+    expect(sim.crystals.filter(c => !ids.has(c.id))).toHaveLength(12);
+    const max = Math.max(...sim.crystals.map(c=>c.id));
+    for(let i=0;i<10;i++) sim.update(1);
+    expect(sim.crystals.some(c=>c.id>max)).toBe(true);
+  });
+  it('collects +10, caps at 100 and leaves a pickup at full shield', () => {
+    const sim = duel(); sim.actors[1].alive = false;
+    sim.crystals = Array.from({length:11},(_,id)=>({id,x:0,z:0}));
+    sim.update(0.01);
+    expect(sim.player.shield).toBe(100); expect(sim.player.hp).toBe(100);
+    expect(sim.crystals).toHaveLength(1);
+  });
+  it('absorbs weapon damage before HP and spills excess to HP', () => {
+    const sim = duel(); sim.actors[1].shield = 10;
+    sim.update(0.01,{...IDLE_INPUT,shoot:true});
+    expect(sim.actors[1].shield).toBe(0);
+    expect(sim.actors[1].hp).toBe(84);
+    const other = duel(); other.actors[1].shield = 100;
+    other.update(0.01,{...IDLE_INPUT,shoot:true});
+    expect(other.actors[1].shield).toBe(74); expect(other.actors[1].hp).toBe(100);
+  });
+  it('jumps into a wall, stands on its top, jumps again and falls off the edge', () => {
+    const sim = duel(); sim.actors[1].alive=false;
+    sim.obstacles=[{x:0,z:-3,width:4,depth:2,height:3}];
+    sim.update(0.5,{...IDLE_INPUT,jump:true,moveZ:1});
+    expect(sim.player.y).toBeCloseTo(3); expect(sim.isGrounded(sim.player)).toBe(true);
+    sim.update(0.1,{...IDLE_INPUT,jump:true});
+    expect(sim.player.y).toBeGreaterThan(3.3);
+    sim.update(1); expect(sim.player.y).toBeCloseTo(3);
+    sim.update(1,{...IDLE_INPUT,moveZ:1});
+    sim.update(1); expect(sim.player.y).toBe(0);
+  });
+  it('moves the actual player backward only when firing and respects cover', () => {
+    const sim = duel();
+    sim.update(0.01,{...IDLE_INPUT,shoot:true});
+    expect(sim.player.z).toBeCloseTo(0.24);
+    const stopped = duel();
+    stopped.obstacles=[{x:0,z:1.15,width:4,depth:1,height:3}];
+    stopped.update(0.01,{...IDLE_INPUT,shoot:true});
+    expect(stopped.player.z).toBeLessThanOrEqual(0.021);
+    expect(circleTouchesObstacle(stopped.player.x,stopped.player.z,0.63,stopped.obstacles[0])).toBe(false);
   });
 });

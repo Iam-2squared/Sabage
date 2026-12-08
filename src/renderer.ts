@@ -12,6 +12,9 @@ export class GameRenderer {
   private readonly camera = new THREE.PerspectiveCamera(66, 1, 0.08, 300);
   private readonly actors = new Map<number, THREE.Group>();
   private readonly scenery = new THREE.Group();
+  private readonly crystalGeometry = new THREE.OctahedronGeometry(0.42, 0);
+  private readonly crystalMaterial = new THREE.MeshLambertMaterial({ color: 0x20aaff, emissive: 0x1477c0, emissiveIntensity: 0.65, flatShading: true });
+  private readonly crystalMeshes = new Map<number, THREE.Mesh>();
   private readonly boundary: THREE.Mesh;
   private readonly boundaryWall: THREE.Mesh;
   private readonly zoneMaterial: THREE.ShaderMaterial;
@@ -93,6 +96,7 @@ export class GameRenderer {
     this.scene.add(this.boundaryWall);
     this.disposables.push(boundaryGeometry, boundaryMaterial, wallGeometry, wallMaterial,
       this.snowGeometry, this.scarfGeometry, this.eyeGeometry, this.gunGeometry, this.snow, this.playerAccent, this.enemyAccent, this.charcoal, this.shadowGeometry, this.shadowMaterial);
+    this.disposables.push(this.crystalGeometry, this.crystalMaterial);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.container);
     this.resize();
@@ -185,6 +189,8 @@ export class GameRenderer {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
       this.actors.clear();
+      for (const mesh of this.crystalMeshes.values()) this.scene.remove(mesh);
+      this.crystalMeshes.clear();
       this.previousSimulation = sim;
       this.lastShots = null;
       for (const tracer of this.tracers) { tracer.life = 0; tracer.line.visible = false; }
@@ -195,10 +201,25 @@ export class GameRenderer {
       group.visible = actor.alive;
       group.position.set(actor.x, actor.y, actor.z);
       const shadow = group.getObjectByName('ground-shadow');
-      if (shadow) shadow.position.y = 0.025 - actor.y;
+      if (shadow) shadow.position.y = sim.supportHeight(actor) + 0.025 - actor.y;
       const gun = group.getObjectByName('gun');
-      if (gun) gun.position.z = -0.54 + (actor.isPlayer ? kick * 0.16 : 0);
+      if (gun) gun.position.z = -0.54 + (actor.isPlayer ? kick * 0.35 : 0);
       group.rotation.y = actor.yaw;
+      group.rotation.x = actor.isPlayer ? -kick * 0.08 : 0;
+    }
+    const crystalIds = new Set(sim.crystals.map(c => c.id));
+    for (const [id, mesh] of this.crystalMeshes) {
+      if (!crystalIds.has(id)) { this.scene.remove(mesh); this.crystalMeshes.delete(id); }
+    }
+    for (const c of sim.crystals) {
+      let mesh = this.crystalMeshes.get(c.id);
+      if (!mesh) {
+        mesh = new THREE.Mesh(this.crystalGeometry, this.crystalMaterial);
+        mesh.scale.set(1, 1.6, 1);
+        this.scene.add(mesh); this.crystalMeshes.set(c.id, mesh);
+      }
+      mesh.position.set(c.x, 0.85 + Math.sin(sim.elapsed * 2.6 + c.id) * 0.09, c.z);
+      mesh.rotation.y = sim.elapsed * 1.7 + c.id;
     }
     this.zoneMaterial.uniforms.radius.value = sim.safeRadius;
     this.boundary.scale.setScalar(Math.max(sim.safeRadius, 0.01));

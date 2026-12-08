@@ -1,4 +1,4 @@
-type Cue = 'fire' | 'hit' | 'damage' | 'jump';
+type Cue = 'fire' | 'hit' | 'damage' | 'jump' | 'pickup';
 export class BattleAudio {
   private context: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
@@ -32,8 +32,8 @@ export class BattleAudio {
         src.start(now); src.stop(now + duration);
       } else {
         const osc = ctx.createOscillator(); osc.type = cue === 'damage' ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(cue === 'damage' ? 155 : cue === 'hit' ? 750 : 180, now);
-        osc.frequency.exponentialRampToValueAtTime(cue === 'damage' ? 65 : cue === 'hit' ? 1080 : 340, now + duration);
+        osc.frequency.setValueAtTime(cue === 'damage' ? 155 : cue === 'pickup' ? 520 : cue === 'hit' ? 750 : 180, now);
+        osc.frequency.exponentialRampToValueAtTime(cue === 'damage' ? 65 : cue === 'pickup' ? 1450 : cue === 'hit' ? 1080 : 340, now + duration);
         osc.connect(gain); osc.onended = () => { osc.disconnect(); gain.disconnect(); };
         osc.start(now); osc.stop(now + duration);
       }
