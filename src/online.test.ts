@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,circleTouchesObstacle,rayObstacle} from './simulation';
+import {Simulation,IDLE_INPUT,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION} from './simulation';
 describe('continuous online arena',()=>{
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -18,12 +18,16 @@ describe('continuous online arena',()=>{
 });
 
 describe('expanded arena',()=>{
-  it('uses the same 96 obstacles on every online client and server and keeps spawns clear',()=>{
+  it('uses the same 144 cover blocks and 48 ice walls on every online client and server and keeps spawns clear',()=>{
     const a=new Simulation(1,true),b=new Simulation(2,true);
-    expect(a.obstacles).toHaveLength(96);expect(a.obstacles).toEqual(b.obstacles);
-    expect(Math.max(...a.obstacles.map(o=>o.height))).toBe(5);
+    expect(a.obstacles).toHaveLength(192);expect(a.obstacles).toEqual(b.obstacles);
+    expect(a.obstacles.filter(o=>o.kind==='ice')).toHaveLength(48);
+    expect(a.obstacles.filter(o=>o.kind==='dense')).toHaveLength(38);
+    expect(Math.max(...a.obstacles.filter(o=>o.kind!=='ice').map(o=>o.height))).toBe(11.5);
+    expect(ARENA_MAP_VERSION).toBe('3');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
+    expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
   });
   it('walks up a low step then jumps to a higher floor; solid cover stops rays',()=>{
     const sim=new Simulation(1,true),p=sim.joinOnline();
@@ -34,5 +38,34 @@ describe('expanded arena',()=>{
     for(let i=0;i<7;i++)sim.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:1,jump:i===0}]]));
     expect(p.y).toBeCloseTo(2.1);
     expect(rayObstacle({x:0,y:1.7,z:0},{x:0,y:0,z:-1},sim.obstacles[1])).toBe(3);
+  });
+});
+
+describe('ice perimeter and stacked fortresses',()=>{
+  it('blocks all four sides and corners, even from high elevation; every perimeter point is solid',()=>{
+    const s=new Simulation(8,true),p=s.joinOnline();
+    const ice=s.obstacles.filter(o=>o.kind==='ice');
+    for(let pos=-86;pos<=86;pos+=.5){
+      for(const [x,z] of [[86.1,pos],[-86.1,pos],[pos,86.1],[pos,-86.1]])
+        expect(ice.some(o=>circleTouchesObstacle(x,z,.01,o))).toBe(true);
+    }
+    for(const [x,z,dx,dz] of [[84,0,50,0],[-84,0,-50,0],[0,84,0,50],[0,-84,0,-50],[84,84,50,50]]){
+      p.x=x;p.z=z;p.y=30;p.vy=5;
+      s.move(p,dx,dz,true);
+      expect(Math.max(Math.abs(p.x),Math.abs(p.z))).toBeLessThanOrEqual(ONLINE_HALF_SIZE-.63+1e-8);
+      expect(p.y).toBe(30);
+    }
+  });
+  it('can climb a real fortress from the ground to the top using its consecutive ledges',()=>{
+    const s=new Simulation(9,true),p=s.joinOnline();
+    p.x=-83.5;p.z=-28;p.y=0;p.vy=0;
+    for(let i=0;i<4;i++)s.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveX:1}]]));
+    expect(p.y).toBeCloseTo(.75);
+    for(const [targetX,height] of [[-79.1,3],[-76.6,5.6],[-74.35,8.2],[-72.9,11.5]]){
+      for(let i=0;i<15&&p.x<targetX;i++)s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,moveX:1,jump:true}]]));
+      expect(p.y).toBeGreaterThanOrEqual(height-.01);
+      for(let i=0;i<20;i++)s.stepOnline(.05,new Map());
+      expect(p.y).toBeCloseTo(height);
+    }
   });
 });

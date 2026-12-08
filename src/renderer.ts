@@ -146,13 +146,15 @@ export class GameRenderer {
     }
     // Two instanced draws for the full field, instead of two draws per obstacle.
     const colors = [0x5d8186, 0x708b8b, 0x476d78];
-    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),sim.obstacles.length);
-    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed}),sim.obstacles.length);
+    const ice = sim.obstacles.filter(o=>o.kind==='ice');
+    const cover=sim.obstacles.filter(o=>o.kind!=='ice');
+    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),cover.length);
+    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed}),cover.length);
     const pose = new THREE.Object3D();
-    sim.obstacles.forEach((o,i)=>{
+    cover.forEach((o,i)=>{
       pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
       boxes.setMatrixAt(i,pose.matrix);
-      const color = o.height>=4.4 ? 0x3d6473 : o.height<=1.1 ? 0x87a6a4 : colors[i%colors.length];
+      const color = o.kind==='terrace' ? (o.height>=8?0x537d92:0x7095a3) : o.height>=4.4 ? 0x3d6473 : o.height<=1.1 ? 0x87a6a4 : colors[i%colors.length];
       boxes.setColorAt(i,new THREE.Color(color));
       pose.position.set(o.x,o.height+0.045,o.z);pose.scale.set(o.width+0.06,0.12,o.depth+0.06);pose.updateMatrix();
       caps.setMatrixAt(i,pose.matrix);
@@ -160,6 +162,28 @@ export class GameRenderer {
     boxes.instanceMatrix.needsUpdate=true;caps.instanceMatrix.needsUpdate=true;
     boxes.computeBoundingSphere();caps.computeBoundingSphere();
     this.scenery.add(boxes,caps);
+    if(ice.length){
+      const iceMaterial=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true});
+      const walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),iceMaterial,ice.length);
+      const peaks=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),ice.length*2);
+      const facets=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),ice.length);
+      const iceColors=[0x79bed8,0x9ad7ea,0x6caac9,0xb5e1ee];
+      ice.forEach((o,i)=>{
+        pose.rotation.set(0,0,0);pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
+        walls.setMatrixAt(i,pose.matrix);walls.setColorAt(i,new THREE.Color(iceColors[i%4]));
+        const alongZ=o.depth>o.width;
+        for(let j=0;j<2;j++){
+          const h=4+((i*3+j*5)%8),off=(j-.5)*7;
+          pose.position.set(o.x+(alongZ?0:off),o.height+h/2-.5,o.z+(alongZ?off:0));
+          pose.rotation.set(0,i*.73+j,0);pose.scale.set(Math.min(o.width,8)*.53,h,Math.min(o.depth,8)*.58);pose.updateMatrix();
+          peaks.setMatrixAt(i*2+j,pose.matrix);peaks.setColorAt(i*2+j,new THREE.Color(j?0xc5edf3:0x91cde3));
+        }
+        // Faceted ice embedded in the wall face, contained within the solid footprint.
+        pose.position.set(o.x,o.height*.57,o.z);pose.rotation.set(i*.21,i*.63,i*.17);pose.scale.set(o.width*.45,o.height*.42,o.depth*.45);pose.updateMatrix();
+        facets.setMatrixAt(i,pose.matrix);facets.setColorAt(i,new THREE.Color(0xb3e4ef));
+      });
+      for(const mesh of [walls,peaks,facets]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();this.scenery.add(mesh);}
+    }
   }
 
   /** Return how far the camera can travel from its anchor before crossing a solid box. */
