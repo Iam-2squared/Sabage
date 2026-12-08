@@ -1,0 +1,26 @@
+{
+  "name": "sabage",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3000",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "test": "vitest run src",
+    "test:browser": "playwright test",
+    "check:deploy": "cf deploy ./dist --dry-run",
+    "deploy": "cf deploy ./dist"
+  },
+  "dependencies": {
+    "three": "^0.181.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/three": "^0.181.0",
+    "cf": "1.0.0-rc.9",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.13"
+  }
+}

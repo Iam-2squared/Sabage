@@ -1,0 +1,307 @@
+/** The entire match is local: one human and nineteen explicitly labelled bots. */
+export interface Vec3 { x: number; y: number; z: number }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number }
+export interface Actor {
+  id: number; isPlayer: boolean; x: number; z: number; yaw: number;
+  hp: number; ammo: number; reloadRemaining: number; alive: boolean; kills: number;
+}
+export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean }
+export interface PlayerInput {
+  moveX: number; moveZ: number; yaw: number; pitch: number;
+  shoot: boolean; sprint: boolean; reload: boolean;
+  /** Optional camera centre ray. The muzzle still checks cover independently. */
+  aimOrigin?: Vec3; aimDirection?: Vec3;
+}
+export interface Result { won: boolean; rank: number }
+export const SNOWBALLS = [
+  { y: 0.65, radius: 0.65, head: false },
+  { y: 1.62, radius: 0.5, head: false },
+  { y: 2.38, radius: 0.35, head: true },
+] as const;
+export const MAGAZINE = 24;
+export const RELOAD_SECONDS = 1.7;
+export const BODY_DAMAGE = 26;
+export const HEAD_DAMAGE = 52;
+export const WALK_SPEED = 5.6;
+export const SPRINT_SPEED = 9;
+export const MAP_HALF_SIZE = 74;
+export const INITIAL_RADIUS = 64;
+export const ZONE_DELAY = 18;
+export const MATCH_SECONDS = 185;
+export const IDLE_INPUT: PlayerInput = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, shoot: false, sprint: false, reload: false };
+const BODY_RADIUS = 0.63;
+const RANGE = 125;
+const FIRE_INTERVAL = 0.17;
+
+interface Brain { cooldown: number; targetId: number; rethink: number; strafe: number; stuck: number }
+export interface RayHit { distance: number; actor: Actor | null; headshot: boolean }
+
+export function direction(yaw: number, pitch = 0): Vec3 {
+  return { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) };
+}
+function normalise(v: Vec3): Vec3 {
+  const d = Math.hypot(v.x, v.y, v.z) || 1;
+  return { x: v.x / d, y: v.y / d, z: v.z / d };
+}
+function at(origin: Vec3, ray: Vec3, distance: number): Vec3 {
+  return { x: origin.x + ray.x * distance, y: origin.y + ray.y * distance, z: origin.z + ray.z * distance };
+}
+/** Distance to an individual snowball. Rays are expected to be normalised. */
+export function raySphere(origin: Vec3, ray: Vec3, center: Vec3, radius: number): number {
+  const x = origin.x - center.x, y = origin.y - center.y, z = origin.z - center.z;
+  const b = x * ray.x + y * ray.y + z * ray.z;
+  const c = x * x + y * y + z * z - radius * radius;
+  const discriminant = b * b - c;
+  if (discriminant < 0) return Infinity;
+  const root = Math.sqrt(discriminant), near = -b - root, far = -b + root;
+  return far < 0 ? Infinity : Math.max(0, near);
+}
+/** A slab intersection also handles rays parallel to a wall. */
+export function rayObstacle(origin: Vec3, ray: Vec3, box: Obstacle): number {
+  let near = 0, far = Infinity;
+  const mins = [box.x - box.width / 2, 0, box.z - box.depth / 2];
+  const maxs = [box.x + box.width / 2, box.height, box.z + box.depth / 2];
+  const starts = [origin.x, origin.y, origin.z], dirs = [ray.x, ray.y, ray.z];
+  for (let axis = 0; axis < 3; axis++) {
+    if (Math.abs(dirs[axis]) < 1e-9) {
+      if (starts[axis] < mins[axis] || starts[axis] > maxs[axis]) return Infinity;
+    } else {
+      let a = (mins[axis] - starts[axis]) / dirs[axis], b = (maxs[axis] - starts[axis]) / dirs[axis];
+      if (a > b) [a, b] = [b, a];
+      near = Math.max(near, a); far = Math.min(far, b);
+      if (near > far) return Infinity;
+    }
+  }
+  return far < 0 ? Infinity : near;
+}
+
+export function circleTouchesObstacle(x: number, z: number, radius: number, box: Obstacle): boolean {
+  const nearestX = Math.max(box.x - box.width / 2, Math.min(x, box.x + box.width / 2));
+  const nearestZ = Math.max(box.z - box.depth / 2, Math.min(z, box.z + box.depth / 2));
+  return (x - nearestX) ** 2 + (z - nearestZ) ** 2 < radius ** 2;
+}
+
+export class Simulation {
+  actors: Actor[] = [];
+  obstacles: Obstacle[] = [];
+  elapsed = 0;
+  safeRadius = INITIAL_RADIUS;
+  result: Result | null = null;
+  /** Cleared once per update; includes bot shots for short lived tracers. */
+  shots: Shot[] = [];
+  private randomState: number;
+  private brains: Brain[] = [];
+  private playerCooldown = 0;
+  get player(): Actor { return this.actors[0]; }
+  get aliveCount(): number { return this.actors.filter(actor => actor.alive).length; }
+  get zoneShrinking(): boolean { return this.elapsed >= ZONE_DELAY; }
+  get zoneNextIn(): number { return Math.max(0, (this.zoneShrinking ? MATCH_SECONDS : ZONE_DELAY) - this.elapsed); }
+
+  constructor(seed = Date.now()) {
+    this.randomState = seed >>> 0 || 1;
+    const blocks: [number, number, number, number, number][] = [
+      [-12, 16, 7, 3, 3], [12, 12, 4, 7, 3.5], [-6, -7, 5, 5, 2.4], [9, -15, 8, 2.5, 3],
+      [-25, -5, 3, 10, 3.2], [29, -5, 6, 5, 2.8], [0, 40, 7, 3, 2.6], [-29, 28, 8, 3, 3],
+      [30, 30, 4, 8, 3.8], [-19, -32, 8, 3, 2.5], [25, -32, 3, 9, 3], [-42, 7, 5, 6, 4],
+      [44, 10, 7, 3, 3], [-40, -29, 4, 8, 3.2], [41, -27, 5, 6, 3], [-20, 45, 4, 5, 2.5],
+      [21, 47, 6, 3, 2.8], [2, -45, 9, 3, 3], [-51, -9, 6, 3, 3], [52, -9, 3, 7, 3.5],
+      [-9, 4, 3, 3, 1.25], [18, 0, 3, 3, 1.3], [-28, -19, 3, 3, 1.4], [36, 45, 4, 4, 2],
+    ];
+    this.obstacles = blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
+    this.addActor(0, 26, true);
+    for (let i = 1; i < 20; i++) {
+      let x = 0, z = 0;
+      for (let attempt = 0; attempt < 500; attempt++) {
+        const angle = this.random() * Math.PI * 2, radius = 14 + this.random() * 42;
+        x = Math.sin(angle) * radius; z = Math.cos(angle) * radius;
+        if (!this.blocked(x, z) && this.actors.every(a => Math.hypot(x - a.x, z - a.z) > (a.isPlayer ? 18 : 10))) break;
+      }
+      this.addActor(x, z, false);
+    }
+  }
+
+  private random(): number {
+    let t = this.randomState += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  }
+  private addActor(x: number, z: number, isPlayer: boolean): void {
+    const id = this.actors.length;
+    this.actors.push({ id, isPlayer, x, z, yaw: 0, hp: 100, ammo: MAGAZINE, reloadRemaining: 0, alive: true, kills: 0 });
+    this.brains.push({ cooldown: 4 + this.random() * 2, targetId: -1, rethink: this.random(), strafe: this.random() < 0.5 ? -1 : 1, stuck: 0 });
+  }
+  private blocked(x: number, z: number): boolean {
+    return this.obstacles.some(box => circleTouchesObstacle(x, z, BODY_RADIUS, box));
+  }
+  /** Small movement steps prevent sprinting through narrow cover, and axis checks allow sliding. */
+  move(actor: Actor, dx: number, dz: number): void {
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
+    for (let i = 0; i < steps; i++) {
+      const x = Math.max(-MAP_HALF_SIZE + BODY_RADIUS, Math.min(MAP_HALF_SIZE - BODY_RADIUS, actor.x + dx / steps));
+      if (!this.blocked(x, actor.z)) actor.x = x;
+      const z = Math.max(-MAP_HALF_SIZE + BODY_RADIUS, Math.min(MAP_HALF_SIZE - BODY_RADIUS, actor.z + dz / steps));
+      if (!this.blocked(actor.x, z)) actor.z = z;
+    }
+  }
+
+  /** The nearest obstruction always wins, including cover in front of a head. */
+  trace(origin: Vec3, ray: Vec3, excludeId: number, maxDistance = RANGE): RayHit {
+    let hit: RayHit = { distance: maxDistance, actor: null, headshot: false };
+    for (const obstacle of this.obstacles) {
+      const distance = rayObstacle(origin, ray, obstacle);
+      if (distance < hit.distance) hit = { distance, actor: null, headshot: false };
+    }
+    for (const actor of this.actors) {
+      if (!actor.alive || actor.id === excludeId) continue;
+      for (const ball of SNOWBALLS) {
+        const distance = raySphere(origin, ray, { x: actor.x, y: ball.y, z: actor.z }, ball.radius);
+        if (distance < hit.distance) hit = { distance, actor, headshot: ball.head };
+      }
+    }
+    // Shots aimed down must stop on the floor as well.
+    if (ray.y < -1e-8) {
+      const distance = -origin.y / ray.y;
+      if (distance >= 0 && distance < hit.distance) hit = { distance, actor: null, headshot: false };
+    }
+    return hit;
+  }
+  reload(actor = this.player): void {
+    if (actor.alive && actor.reloadRemaining <= 0 && actor.ammo < MAGAZINE) actor.reloadRemaining = RELOAD_SECONDS;
+  }
+  private damage(actor: Actor, amount: number, source?: Actor): void {
+    if (!actor.alive || this.result) return;
+    actor.hp = Math.max(0, actor.hp - amount);
+    if (actor.hp > 0) return;
+    actor.alive = false;
+    if (source && source.id !== actor.id) source.kills++;
+    if (actor.isPlayer) this.result = { won: false, rank: this.aliveCount + 1 };
+    else if (this.player.alive && this.aliveCount === 1) this.result = { won: true, rank: 1 };
+  }
+  private fire(actor: Actor, ray: Vec3, aimOrigin?: Vec3): boolean {
+    if (!actor.alive || actor.reloadRemaining > 0 || actor.ammo <= 0) { if (actor.ammo <= 0) this.reload(actor); return false; }
+    actor.ammo--;
+    const from: Vec3 = { x: actor.x, y: 1.72, z: actor.z };
+    let firingDirection = normalise(ray);
+    if (aimOrigin) {
+      const cameraHit = this.trace(aimOrigin, firingDirection, actor.id);
+      const target = at(aimOrigin, firingDirection, cameraHit.distance);
+      firingDirection = normalise({ x: target.x - from.x, y: target.y - from.y, z: target.z - from.z });
+    }
+    const hit = this.trace(from, firingDirection, actor.id);
+    this.shots.push({ from, to: at(from, firingDirection, hit.distance), shooterId: actor.id, hitId: hit.actor?.id ?? null, headshot: hit.headshot });
+    if (hit.actor) this.damage(hit.actor, hit.headshot ? HEAD_DAMAGE : BODY_DAMAGE, actor);
+    if (actor.ammo === 0) this.reload(actor);
+    return true;
+  }
+
+  update(dt: number, input: PlayerInput = IDLE_INPUT): void {
+    this.shots = [];
+    if (this.result || !Number.isFinite(dt) || dt <= 0) return;
+    // Substeps keep firing, storm damage and collision stable under dropped frames.
+    let remaining = Math.min(dt, 1);
+    while (remaining > 1e-7 && !this.result) {
+      const step = Math.min(remaining, 1 / 60);
+      this.tick(step, input); remaining -= step;
+    }
+  }
+  private tick(dt: number, input: PlayerInput): void {
+    this.elapsed += dt;
+    if (this.elapsed <= ZONE_DELAY) this.safeRadius = INITIAL_RADIUS;
+    else if (this.elapsed <= 160) this.safeRadius = INITIAL_RADIUS + (6 - INITIAL_RADIUS) * ((this.elapsed - ZONE_DELAY) / (160 - ZONE_DELAY));
+    else this.safeRadius = Math.max(0, 6 * (MATCH_SECONDS - this.elapsed) / (MATCH_SECONDS - 160));
+    for (const actor of this.actors) {
+      if (!actor.alive) continue;
+      if (actor.reloadRemaining > 0) {
+        actor.reloadRemaining = Math.max(0, actor.reloadRemaining - dt);
+        if (actor.reloadRemaining === 0) actor.ammo = MAGAZINE;
+      }
+    }
+    const player = this.player;
+    player.yaw = input.yaw;
+    const magnitude = Math.hypot(input.moveX, input.moveZ), scale = magnitude > 1 ? 1 / magnitude : 1;
+    const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
+    const forward = direction(input.yaw), right = { x: Math.cos(input.yaw), z: -Math.sin(input.yaw) };
+    this.move(player, (right.x * input.moveX + forward.x * input.moveZ) * scale * speed * dt,
+      (right.z * input.moveX + forward.z * input.moveZ) * scale * speed * dt);
+    if (input.reload) this.reload();
+    this.playerCooldown = Math.max(0, this.playerCooldown - dt);
+    if (input.shoot && this.playerCooldown <= 0) {
+      if (this.fire(player, input.aimDirection ?? direction(input.yaw, input.pitch), input.aimOrigin)) this.playerCooldown = FIRE_INTERVAL;
+    }
+    for (const actor of this.actors) {
+      if (this.result) break;
+      if (!actor.alive || actor.isPlayer) continue;
+      this.bot(actor, dt);
+    }
+    for (const actor of this.actors) {
+      if (this.result) break;
+      if (actor.alive && Math.hypot(actor.x, actor.z) > this.safeRadius) {
+        const damageRate = this.elapsed >= MATCH_SECONDS ? 100 : 5 + this.elapsed / 12;
+        this.damage(actor, damageRate * dt);
+      }
+    }
+    // At radius zero everyone is exposed, including the exact centre point.
+    if (!this.result && this.elapsed >= MATCH_SECONDS) {
+      for (const actor of this.actors) {
+        if (this.result) break;
+        if (actor.alive && Math.hypot(actor.x, actor.z) <= this.safeRadius) this.damage(actor, 100 * dt);
+      }
+    }
+  }
+  private bot(actor: Actor, dt: number): void {
+    const brain = this.brains[actor.id];
+    brain.cooldown -= dt; brain.rethink -= dt;
+    let target = this.actors[brain.targetId];
+    if (brain.rethink <= 0 || !target?.alive) {
+      brain.rethink = 0.55 + this.random() * 0.5;
+      let bestScore = Infinity;
+      for (const other of this.actors) {
+        if (!other.alive || other.id === actor.id) continue;
+        const distance = Math.hypot(other.x - actor.x, other.z - actor.z);
+        // Prefer a visible enemy; bots never know a player through a wall.
+        const ray = normalise({ x: other.x - actor.x, y: 0, z: other.z - actor.z });
+        const visible = this.trace({ x: actor.x, y: 1.62, z: actor.z }, ray, actor.id, distance + 1).actor?.id === other.id;
+        const score = distance + (visible ? 0 : 24);
+        if (score < bestScore) { bestScore = score; brain.targetId = other.id; }
+      }
+      target = this.actors[brain.targetId];
+      if (this.random() < 0.2) brain.strafe *= -1;
+    }
+    if (!target?.alive) return;
+    const dx = target.x - actor.x, dz = target.z - actor.z, distance = Math.hypot(dx, dz) || 1;
+    const inward = Math.hypot(actor.x, actor.z) > Math.max(1, this.safeRadius - 5);
+    let mx: number, mz: number;
+    if (inward) {
+      const radius = Math.hypot(actor.x, actor.z) || 1;
+      mx = -actor.x / radius; mz = -actor.z / radius;
+    } else {
+      const advance = distance > 19 ? 1 : distance < 9 ? -0.65 : 0;
+      mx = dx / distance * advance + dz / distance * brain.strafe * 0.38;
+      mz = dz / distance * advance - dx / distance * brain.strafe * 0.38;
+    }
+    const beforeX = actor.x, beforeZ = actor.z;
+    const length = Math.max(1, Math.hypot(mx, mz)), speed = inward ? 7.2 : 3.5;
+    this.move(actor, mx / length * speed * dt, mz / length * speed * dt);
+    if (Math.hypot(actor.x - beforeX, actor.z - beforeZ) < 0.015) brain.stuck += dt;
+    else brain.stuck = Math.max(0, brain.stuck - dt * 0.3);
+    if (brain.stuck > 0.25) {
+      this.move(actor, -mz * brain.strafe * speed * dt, mx * brain.strafe * speed * dt);
+      if (brain.stuck > 1.5) { brain.strafe *= -1; brain.stuck = 0; }
+    }
+    actor.yaw = Math.atan2(-dx, -dz);
+    if (distance < 48 && brain.cooldown <= 0) {
+      const aimHead = this.random() < 0.12;
+      const aim = normalise({ x: target.x - actor.x, y: (aimHead ? 2.38 : 1.62) - 1.72, z: target.z - actor.z });
+      const visible = this.trace({ x: actor.x, y: 1.72, z: actor.z }, aim, actor.id, distance + 1).actor?.id === target.id;
+      brain.cooldown = 1 + this.random() * 0.8;
+      if (visible) {
+        // Deliberate angular error makes strafing useful, without special treatment of the human.
+        const spread = 0.065;
+        aim.x += (this.random() - 0.5) * spread * 2;
+        aim.y += (this.random() - 0.5) * spread * 2;
+        aim.z += (this.random() - 0.5) * spread * 2;
+        this.fire(actor, aim);
+      }
+    }
+  }
+}

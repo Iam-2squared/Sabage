@@ -1,0 +1,207 @@
+import { test, expect, type Page, type CDPSession } from '@playwright/test';
+
+type Point = { id: number; x: number; y: number };
+
+async function start(page: Page, touch = false) {
+  await page.goto('/');
+  await expect(page.locator('#start-screen')).toBeVisible();
+  if (touch) await page.locator('#start').tap();
+  else await page.locator('#start').click();
+  await expect(page.locator('#battle-screen')).toBeVisible();
+  await expect(page.locator('#start-screen')).toBeHidden();
+  await expect(page.locator('#alive')).toHaveText('20');
+  expect(await page.evaluate(() => {
+    const sim = (window as any).__SABAGE__.simulation;
+    return { count: sim.actors.length, humans: sim.actors.filter((a: any) => a.isPlayer).length };
+  })).toEqual({ count: 20, humans: 1 });
+}
+
+async function isolateControls(page: Page) {
+  await page.evaluate(() => {
+    const { simulation: sim, controls } = (window as any).__SABAGE__;
+    sim.obstacles = [];
+    sim.player.x = 0;
+    sim.player.z = 0;
+    sim.actors.slice(1).forEach((actor: any, i: number) => { actor.x = 1000 + i * 20; actor.z = 1000; });
+    controls.reset();
+  });
+}
+
+async function state(page: Page) {
+  return page.evaluate(() => {
+    const { simulation: sim, controls: c } = (window as any).__SABAGE__;
+    return {
+      x: sim.player.x, z: sim.player.z, elapsed: sim.elapsed,
+      ammo: sim.player.ammo, reload: sim.player.reloadRemaining,
+      moveX: c.moveX, moveY: c.moveY, yaw: c.yaw, pitch: c.pitch,
+      firing: c.firing, sprint: c.sprint,
+    };
+  });
+}
+
+async function center(page: Page, selector: string) {
+  const bounds = await page.locator(selector).boundingBox();
+  if (!bounds) throw new Error(`Missing bounds for ${selector}`);
+  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+}
+
+async function touch(cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', points: Point[]) {
+  await cdp.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: points.map((point) => ({ ...point, radiusX: 4, radiusY: 4, force: 1 })),
+  });
+}
+
+const moved = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(b.x - a.x, b.z - a.z);
+
+test.describe('mobile landscape', () => {
+  test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+
+  test('starts immediately with 19 BOTs and preserves the specified left/right layout', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await start(page, true);
+    const look = await page.locator('#look-pad').boundingBox();
+    const joy = await page.locator('#joystick').boundingBox();
+    const fire = await page.locator('#fire').boundingBox();
+    expect(look!.x).toBe(0);
+    expect(look!.width).toBeCloseTo(422, 0);
+    expect(joy!.x).toBeGreaterThan(422);
+    expect(joy!.y).toBeGreaterThan(195);
+    expect(fire!.y + fire!.height).toBeLessThanOrEqual(joy!.y);
+    await expect(page.locator('#world canvas')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('three simultaneous touches move, aim and fire; cancellation and blur release input', async ({ page, context }) => {
+    await start(page, true);
+    await isolateControls(page);
+    const cdp = await context.newCDPSession(page);
+    const joy = await center(page, '#joystick');
+    const fire = await center(page, '#fire');
+    const before = await state(page);
+    await touch(cdp, 'touchStart', [
+      { id: 1, x: 140, y: 140 },
+      { id: 2, ...joy },
+      { id: 3, ...fire },
+    ]);
+    await touch(cdp, 'touchMove', [
+      { id: 1, x: 205, y: 120 },
+      { id: 2, x: joy.x, y: joy.y - 44 },
+      { id: 3, ...fire },
+    ]);
+    await expect.poll(async () => {
+      const now = await state(page);
+      return moved(before, now) > 0.6 && now.ammo < 24 && now.yaw < -0.2 && now.pitch > 0.05 && now.firing;
+    }).toBe(true);
+    await touch(cdp, 'touchCancel', []);
+    await expect.poll(async () => {
+      const now = await state(page);
+      return now.moveX === 0 && now.moveY === 0 && !now.firing;
+    }).toBe(true);
+    await touch(cdp, 'touchStart', [{ id: 4, x: joy.x, y: joy.y - 40 }, { id: 5, ...fire }]);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    expect(await state(page)).toMatchObject({ moveX: 0, moveY: 0, firing: false, sprint: false });
+    await touch(cdp, 'touchCancel', []);
+    expect(await page.evaluate(() => ({ x: scrollX, y: scrollY, scale: visualViewport!.scale }))).toEqual({ x: 0, y: 0, scale: 1 });
+  });
+
+  test('boost toggles near the joystick and increases actual movement speed', async ({ page, context }) => {
+    await start(page, true);
+    await isolateControls(page);
+    const cdp = await context.newCDPSession(page);
+    const joy = await center(page, '#joystick');
+    await touch(cdp, 'touchStart', [{ id: 1, x: joy.x, y: joy.y - 44 }]);
+    const walkingStart = await state(page);
+    await expect.poll(async () => (await state(page)).elapsed - walkingStart.elapsed).toBeGreaterThan(0.3);
+    const walkingEnd = await state(page);
+    await touch(cdp, 'touchEnd', []);
+    await page.locator('#sprint').tap();
+    await expect(page.locator('#sprint')).toHaveAttribute('aria-pressed', 'true');
+    await touch(cdp, 'touchStart', [{ id: 2, x: joy.x, y: joy.y - 44 }]);
+    const runningStart = await state(page);
+    await expect.poll(async () => (await state(page)).elapsed - runningStart.elapsed).toBeGreaterThan(0.3);
+    const runningEnd = await state(page);
+    await touch(cdp, 'touchEnd', []);
+    const walkSpeed = moved(walkingStart, walkingEnd) / (walkingEnd.elapsed - walkingStart.elapsed);
+    const runSpeed = moved(runningStart, runningEnd) / (runningEnd.elapsed - runningStart.elapsed);
+    expect(walkSpeed).toBeGreaterThan(5);
+    expect(runSpeed / walkSpeed).toBeGreaterThan(1.4);
+    await page.locator('#sprint').tap();
+    await expect(page.locator('#sprint')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('storm death fixes rank, rematch resets twenty actors and title button returns home', async ({ page }) => {
+    await start(page, true);
+    await page.evaluate(() => {
+      const sim = (window as any).__SABAGE__.simulation;
+      sim.elapsed = 184;
+      sim.player.x = 70;
+      sim.player.z = 70;
+      sim.player.hp = 0.01;
+    });
+    await expect(page.locator('#result-screen')).toBeVisible();
+    await expect(page.locator('#rank')).toHaveText('#20');
+    await expect(page.locator('#result-title')).toHaveText('DEFEAT');
+    await page.locator('#rematch').tap();
+    await expect(page.locator('#battle-screen')).toBeVisible();
+    await expect(page.locator('#alive')).toHaveText('20');
+    expect((await state(page)).ammo).toBe(24);
+    await page.evaluate(() => {
+      const sim = (window as any).__SABAGE__.simulation;
+      sim.actors.slice(2).forEach((actor: any) => { actor.alive = false; });
+      sim.actors[1].hp = 0.01;
+      sim.actors[1].x = 70;
+      sim.actors[1].z = 70;
+      sim.player.x = 0;
+      sim.player.z = 0;
+      sim.elapsed = 184;
+    });
+    await expect(page.locator('#result-screen')).toBeVisible();
+    await expect(page.locator('#result-title')).toHaveText('VICTORY');
+    await expect(page.locator('#rank')).toHaveText('#1');
+    await page.locator('#back').tap();
+    await expect(page.locator('#start-screen')).toBeVisible();
+    await expect(page.locator('#battle-screen')).toBeHidden();
+    await expect(page.locator('#result-screen')).toBeHidden();
+  });
+});
+
+test.describe('desktop support', () => {
+  test.use({ viewport: { width: 1280, height: 720 }, hasTouch: false, isMobile: false });
+
+  test('WASD moves camera-relatively, Shift boosts, mouse drag aims/fires and R reloads', async ({ page }) => {
+    await start(page);
+    await isolateControls(page);
+    const before = await state(page);
+    await page.keyboard.down('w');
+    await expect.poll(async () => (await state(page)).z).toBeLessThan(before.z - 0.5);
+    await page.keyboard.down('Shift');
+    expect((await state(page)).sprint).toBe(true);
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('w');
+    expect(await state(page)).toMatchObject({ moveX: 0, moveY: 0, sprint: false });
+    // Exercise drag aiming as the browser-independent fallback to pointer lock.
+    await page.evaluate(() => {
+      const root = document.querySelector('#app')! as HTMLElement;
+      root.requestPointerLock = () => Promise.reject(new Error('Exercise drag fallback'));
+    });
+    await page.mouse.move(150, 160);
+    await page.mouse.down();
+    await page.mouse.move(240, 135, { steps: 3 });
+    await expect.poll(async () => {
+      const now = await state(page);
+      return now.yaw < -0.2 && now.pitch > 0 && now.firing && now.ammo < 24;
+    }).toBe(true);
+    await page.mouse.up();
+    expect((await state(page)).firing).toBe(false);
+    await page.evaluate(() => { (window as any).__SABAGE__.simulation.player.ammo = 5; });
+    await page.keyboard.press('r');
+    await expect.poll(async () => (await state(page)).reload).toBeGreaterThan(0);
+    await expect.poll(async () => (await state(page)).ammo, { timeout: 15_000 }).toBe(24);
+    await page.keyboard.down('d');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    expect(await state(page)).toMatchObject({ moveX: 0, moveY: 0, firing: false });
+    await page.keyboard.up('d');
+  });
+});

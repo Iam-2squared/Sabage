@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BODY_DAMAGE, HEAD_DAMAGE, IDLE_INPUT, INITIAL_RADIUS, MAGAZINE, MATCH_SECONDS,
+  Simulation, circleTouchesObstacle, direction, rayObstacle, raySphere,
+} from './simulation';
+
+function duel() {
+  const sim = new Simulation(42);
+  sim.obstacles = [];
+  sim.actors.forEach(a => { a.alive = a.id < 2; });
+  sim.player.x = 0; sim.player.z = 0;
+  sim.actors[1].x = 0; sim.actors[1].z = -10;
+  return sim;
+}
+const box = { x: 0, z: -5, width: 4, depth: 2, height: 4 };
+
+describe('snowball and cover intersections', () => {
+  it('intersects a sphere and rejects a miss', () => {
+    expect(raySphere({ x: 0, y: 2, z: 0 }, direction(0), { x: 0, y: 2, z: -10 }, 0.5)).toBeCloseTo(9.5);
+    expect(raySphere({ x: 2, y: 2, z: 0 }, direction(0), { x: 0, y: 2, z: -10 }, 0.5)).toBe(Infinity);
+    expect(raySphere({ x: 0, y: 2, z: -20 }, direction(0), { x: 0, y: 2, z: -10 }, 0.5)).toBe(Infinity);
+  });
+  it('handles parallel wall rays and rays starting inside cover', () => {
+    expect(rayObstacle({ x: 0, y: 2, z: 0 }, direction(0), box)).toBeCloseTo(4);
+    expect(rayObstacle({ x: 4, y: 2, z: 0 }, direction(0), box)).toBe(Infinity);
+    expect(rayObstacle({ x: 0, y: 2, z: -5 }, direction(0), box)).toBe(0);
+  });
+  it('hits the bottom, middle and head as separate spheres', () => {
+    const sim = duel();
+    expect(sim.trace({ x: 0, y: 0.65, z: 0 }, direction(0), 0).actor?.id).toBe(1);
+    expect(sim.trace({ x: 0, y: 1.62, z: 0 }, direction(0), 0).headshot).toBe(false);
+    expect(sim.trace({ x: 0, y: 2.38, z: 0 }, direction(0), 0).headshot).toBe(true);
+    expect(sim.trace({ x: 0, y: 3, z: 0 }, direction(0), 0).actor).toBeNull();
+  });
+  it('cover blocks body and head shots', () => {
+    const sim = duel(); sim.obstacles = [box];
+    for (const y of [0.65, 1.62, 2.38]) {
+      const hit = sim.trace({ x: 0, y, z: 0 }, direction(0), 0);
+      expect(hit.actor).toBeNull(); expect(hit.distance).toBe(4);
+    }
+  });
+});
+
+describe('movement and aiming', () => {
+  it('slides along cover and cannot tunnel through it during a sprint', () => {
+    const sim = duel(); sim.obstacles = [box];
+    sim.move(sim.player, 0, -30);
+    expect(sim.player.z).toBeGreaterThan(-3.38);
+    expect(circleTouchesObstacle(sim.player.x, sim.player.z, 0.63, box)).toBe(false);
+    sim.move(sim.player, 6, -1);
+    expect(sim.player.x).toBeGreaterThan(5);
+  });
+  it('moves relative to camera yaw and sprint increases speed', () => {
+    const sim = duel();
+    sim.update(0.1, { ...IDLE_INPUT, yaw: Math.PI / 2, moveZ: 1 });
+    expect(sim.player.x).toBeCloseTo(-0.56);
+    expect(sim.player.z).toBeCloseTo(0);
+    const start = sim.player.x;
+    sim.update(0.1, { ...IDLE_INPUT, yaw: Math.PI / 2, moveZ: 1, sprint: true });
+    expect(start - sim.player.x).toBeCloseTo(0.9);
+  });
+  it('normalises diagonals to avoid a speed advantage', () => {
+    const sim = duel();
+    sim.update(0.1, { ...IDLE_INPUT, moveX: 1, moveZ: 1 });
+    expect(Math.hypot(sim.player.x, sim.player.z)).toBeCloseTo(0.56);
+  });
+  it('rechecks the muzzle against cover even when a camera can see around it', () => {
+    const sim = duel();
+    sim.obstacles = [{ x: 0, z: -2, width: 1, depth: 1, height: 4 }];
+    // Camera outside the wall sees the enemy, but the muzzle is behind the wall.
+    const origin = { x: 3, y: 2.38, z: 0 }, length = Math.hypot(3, 10);
+    sim.update(0.01, { ...IDLE_INPUT, shoot: true, aimOrigin: origin, aimDirection: { x: -3 / length, y: 0, z: -10 / length } });
+    expect(sim.actors[1].hp).toBe(100);
+    expect(sim.shots[0].hitId).toBeNull();
+  });
+});
+
+describe('weapons and match lifecycle', () => {
+  it('applies higher damage to a headshot than to the torso', () => {
+    const body = duel(); body.update(0.01, { ...IDLE_INPUT, shoot: true });
+    expect(body.actors[1].hp).toBe(100 - BODY_DAMAGE);
+    const head = duel(); head.update(0.01, { ...IDLE_INPUT, pitch: Math.atan2(2.38 - 1.72, 10), shoot: true });
+    expect(head.actors[1].hp).toBe(100 - HEAD_DAMAGE);
+    expect(head.shots[0].headshot).toBe(true);
+  });
+  it('consumes ammunition, reloads an empty magazine, and cannot fire while reloading', () => {
+    const sim = duel(); sim.actors[1].alive = false;
+    sim.player.ammo = 1;
+    sim.update(0.01, { ...IDLE_INPUT, shoot: true });
+    expect(sim.player.ammo).toBe(0); expect(sim.player.reloadRemaining).toBeGreaterThan(1.6);
+    sim.update(0.5, { ...IDLE_INPUT, shoot: true });
+    expect(sim.shots).toHaveLength(0); expect(sim.player.ammo).toBe(0);
+    sim.update(1); sim.update(0.3);
+    expect(sim.player.ammo).toBe(MAGAZINE); expect(sim.player.reloadRemaining).toBe(0);
+    sim.player.ammo = 8; sim.update(0.01, { ...IDLE_INPUT, reload: true });
+    expect(sim.player.reloadRemaining).toBeGreaterThan(0);
+  });
+  it('sets first place when the last opponent dies and freezes the result', () => {
+    const sim = duel(); sim.actors[1].hp = BODY_DAMAGE;
+    sim.update(0.01, { ...IDLE_INPUT, shoot: true });
+    expect(sim.result).toEqual({ won: true, rank: 1 });
+    expect(sim.aliveCount).toBe(1); expect(sim.player.kills).toBe(1);
+    const time = sim.elapsed; sim.update(1);
+    expect(sim.elapsed).toBe(time);
+  });
+  it('shrinks the safe zone and damages only actors outside it', () => {
+    const sim = duel(); sim.actors[1].alive = false;
+    for (let i = 0; i < 19; i++) sim.update(1);
+    expect(sim.safeRadius).toBeLessThan(INITIAL_RADIUS); expect(sim.player.hp).toBe(100);
+    sim.player.x = 70;
+    sim.update(1);
+    expect(sim.player.hp).toBeLessThan(100);
+    expect(sim.zoneShrinking).toBe(true);
+  });
+  it('records the surviving count plus the human as the final losing rank', () => {
+    const sim = new Simulation(5);
+    sim.actors.forEach(a => { a.alive = a.id < 4; });
+    sim.player.x = 70; sim.player.hp = 0.1;
+    sim.update(0.1);
+    expect(sim.result).toEqual({ won: false, rank: 4 });
+    expect(sim.player.alive).toBe(false);
+  });
+  it('creates 19 bots with reproducible positions outside cover', () => {
+    const a = new Simulation(123), b = new Simulation(123);
+    expect(a.actors).toEqual(b.actors);
+    expect(a.actors.filter(actor => !actor.isPlayer)).toHaveLength(19);
+    expect(a.actors.every(actor => a.obstacles.every(box => !circleTouchesObstacle(actor.x, actor.z, 0.63, box)))).toBe(true);
+  });
+  it('bots fire at one another without requiring a human shot', () => {
+    const sim = new Simulation(5);
+    let botHitBot = false;
+    for (let i = 0; i < 12 && !sim.result; i++) {
+      sim.update(1);
+      botHitBot ||= sim.shots.some(shot => shot.shooterId !== 0 && shot.hitId !== null && shot.hitId !== 0);
+    }
+    expect(botHitBot).toBe(true);
+    expect(sim.actors.some(actor => !actor.isPlayer && actor.hp < 100)).toBe(true);
+    expect(sim.player.ammo).toBe(MAGAZINE);
+  });
+  it('exposes even the exact centre after the final shrink, so a match cannot stall there', () => {
+    const sim = duel();
+    sim.player.hp = 1;
+    sim.player.x = 0; sim.player.z = 0;
+    sim.actors[1].x = 1;
+    sim.elapsed = MATCH_SECONDS;
+    sim.update(0.1);
+    expect(sim.safeRadius).toBe(0);
+    expect(sim.result).toEqual({ won: false, rank: 2 });
+  });
+});

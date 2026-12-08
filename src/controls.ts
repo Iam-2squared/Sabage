@@ -1,0 +1,312 @@
+/** Independent pointer ownership keeps look, movement and fire usable together. */
+export class Controls {
+  yaw = 0;
+  pitch = 0;
+
+  private enabled = false;
+  private readonly keys = new Set<string>();
+  private readonly cleanups: Array<() => void> = [];
+  private readonly joystick: HTMLElement;
+  private readonly stick: HTMLElement;
+  private readonly lookPad: HTMLElement;
+  private readonly fireButton: HTMLElement;
+  private readonly sprintButton: HTMLElement;
+  private readonly reloadButton: HTMLElement;
+  private movePointer: number | null = null;
+  private lookPointer: number | null = null;
+  private firePointer: number | null = null;
+  private mouseFirePointer: number | null = null;
+  private lookX = 0;
+  private lookY = 0;
+  private joyX = 0;
+  private joyY = 0;
+  private sprintToggle = false;
+  private reloadPending = false;
+
+  constructor(private readonly root: HTMLElement) {
+    const required = (id: string): HTMLElement => {
+      const element = root.querySelector<HTMLElement>(`#${id}`);
+      if (!element) throw new Error(`Missing control #${id}`);
+      return element;
+    };
+    this.joystick = required('joystick');
+    this.stick = required('stick');
+    this.lookPad = required('look-pad');
+    this.fireButton = required('fire');
+    this.sprintButton = required('sprint');
+    this.reloadButton = required('reload');
+    root.style.touchAction = 'none';
+    root.style.userSelect = 'none';
+    for (const element of [this.joystick, this.lookPad, this.fireButton, this.sprintButton, this.reloadButton]) {
+      element.style.touchAction = 'none';
+    }
+    this.listen(this.joystick, 'pointerdown', this.onMoveDown);
+    this.listen(this.lookPad, 'pointerdown', this.onLookDown);
+    this.listen(this.fireButton, 'pointerdown', this.onFireDown);
+    this.listen(this.sprintButton, 'pointerdown', this.onSprintDown);
+    this.listen(this.reloadButton, 'pointerdown', this.onReloadDown);
+    this.listen(this.sprintButton, 'click', this.onSprintClick);
+    this.listen(this.reloadButton, 'click', this.onReloadClick);
+    this.listen(root, 'pointerdown', this.onRootDown);
+    this.listen(window, 'pointermove', this.onPointerMove, { passive: false });
+    this.listen(window, 'pointerup', this.onPointerUp);
+    this.listen(window, 'pointercancel', this.onPointerCancel);
+    this.listen(window, 'keydown', this.onKeyDown);
+    this.listen(window, 'keyup', this.onKeyUp);
+    this.listen(window, 'blur', this.clearInput);
+    this.listen(document, 'visibilitychange', this.onVisibilityChange);
+    this.listen(document, 'pointerlockchange', this.onPointerLockChange);
+    this.listen(root, 'contextmenu', this.preventBrowserGesture);
+    this.listen(root, 'dragstart', this.preventBrowserGesture);
+    this.listen(root, 'selectstart', this.preventBrowserGesture);
+    this.listen(root, 'touchmove', this.preventBrowserGesture, { passive: false });
+    // Safari emits gesture events in addition to pointer events for pinch zoom.
+    this.listen(root, 'gesturestart', this.preventBrowserGesture, { passive: false });
+    this.listen(root, 'gesturechange', this.preventBrowserGesture, { passive: false });
+    this.updateButtons();
+  }
+
+  /** Camera-relative strafe: positive is right. Normalized across keyboard and touch. */
+  get moveX(): number {
+    const x = this.joyX + Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'));
+    const y = -this.joyY + Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS'));
+    return x / Math.max(1, Math.hypot(x, y));
+  }
+
+  /** Camera-relative movement: positive is forward. */
+  get moveY(): number {
+    const x = this.joyX + Number(this.keys.has('KeyD')) - Number(this.keys.has('KeyA'));
+    const y = -this.joyY + Number(this.keys.has('KeyW')) - Number(this.keys.has('KeyS'));
+    return y / Math.max(1, Math.hypot(x, y));
+  }
+
+  get firing(): boolean {
+    return this.enabled && (this.firePointer !== null || this.mouseFirePointer !== null);
+  }
+
+  get sprint(): boolean {
+    return this.enabled && (this.sprintToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+  }
+
+  consumeReload(): boolean {
+    const pending = this.reloadPending;
+    this.reloadPending = false;
+    return pending;
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    this.clearInput();
+    if (!enabled && document.pointerLockElement === this.root) document.exitPointerLock();
+  }
+
+  reset(): void {
+    this.clearInput();
+    this.yaw = 0;
+    this.pitch = 0;
+  }
+
+  dispose(): void {
+    this.setEnabled(false);
+    this.cleanups.splice(0).forEach((cleanup) => cleanup());
+  }
+
+  private listen(target: EventTarget, type: string, listener: (event: any) => void, options?: AddEventListenerOptions): void {
+    target.addEventListener(type, listener, options);
+    this.cleanups.push(() => target.removeEventListener(type, listener, options));
+  }
+
+  private capture(element: HTMLElement, pointerId: number): void {
+    try { element.setPointerCapture(pointerId); } catch { /* Pointer may already have ended. */ }
+  }
+
+  private preventBrowserGesture = (event: Event): void => {
+    if (this.enabled && event.cancelable) event.preventDefault();
+  };
+
+  private onMoveDown = (event: PointerEvent): void => {
+    if (!this.enabled || this.movePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.movePointer = event.pointerId;
+    this.capture(this.joystick, event.pointerId);
+    this.updateJoystick(event);
+  };
+
+  private updateJoystick(event: PointerEvent): void {
+    const bounds = this.joystick.getBoundingClientRect();
+    const radius = Math.max(1, Math.min(bounds.width, bounds.height) * 0.36);
+    const x = (event.clientX - bounds.left - bounds.width / 2) / radius;
+    const y = (event.clientY - bounds.top - bounds.height / 2) / radius;
+    const length = Math.hypot(x, y);
+    // A small dead zone prevents drifting while resting a finger at the center.
+    const strength = Math.max(0, Math.min(1, (length - 0.10) / 0.90));
+    this.joyX = length > 0 ? x / length * strength : 0;
+    this.joyY = length > 0 ? y / length * strength : 0;
+    this.stick.style.transform = `translate(${this.joyX * radius}px, ${this.joyY * radius}px)`;
+  }
+
+  private onLookDown = (event: PointerEvent): void => {
+    if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.pointerType === 'mouse') {
+      this.beginMouse(event);
+      return;
+    }
+    if (this.lookPointer !== null) return;
+    this.lookPointer = event.pointerId;
+    this.lookX = event.clientX;
+    this.lookY = event.clientY;
+    this.capture(this.lookPad, event.pointerId);
+  };
+
+  private onRootDown = (event: PointerEvent): void => {
+    if (!this.enabled || event.pointerType !== 'mouse' || event.button !== 0) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('button, #joystick, #sprint, #reload, #fire')) return;
+    event.preventDefault();
+    this.beginMouse(event);
+  };
+
+  private beginMouse(event: PointerEvent): void {
+    this.mouseFirePointer = event.pointerId;
+    this.lookPointer = event.pointerId;
+    this.lookX = event.clientX;
+    this.lookY = event.clientY;
+    this.capture(this.root, event.pointerId);
+    // Pointer lock offers standard desktop aiming. Drag aiming stays functional if denied.
+    if (!document.pointerLockElement && this.root.requestPointerLock) {
+      try {
+        const request = this.root.requestPointerLock() as Promise<void> | undefined;
+        request?.catch(() => {});
+      } catch { /* Some mobile and embedded browsers do not support pointer lock. */ }
+    }
+  }
+
+  private onFireDown = (event: PointerEvent): void => {
+    if (!this.enabled || this.firePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.firePointer = event.pointerId;
+    this.capture(this.fireButton, event.pointerId);
+    this.updateButtons();
+  };
+
+  private onSprintDown = (event: PointerEvent): void => {
+    if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.sprintToggle = !this.sprintToggle;
+    this.updateButtons();
+  };
+
+  private onReloadDown = (event: PointerEvent): void => {
+    if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.reloadPending = true;
+  };
+
+  private onSprintClick = (event: MouseEvent): void => {
+    if (this.enabled && event.detail === 0) {
+      this.sprintToggle = !this.sprintToggle;
+      this.updateButtons();
+    }
+  };
+
+  private onReloadClick = (event: MouseEvent): void => {
+    if (this.enabled && event.detail === 0) this.reloadPending = true;
+  };
+
+  private onPointerMove = (event: PointerEvent): void => {
+    if (!this.enabled) return;
+    if (event.pointerId === this.movePointer) {
+      if (event.cancelable) event.preventDefault();
+      this.updateJoystick(event);
+      return;
+    }
+    if (event.pointerType === 'mouse' && document.pointerLockElement === this.root) {
+      this.rotate(event.movementX, event.movementY, 0.0026);
+    } else if (event.pointerId === this.lookPointer) {
+      if (event.cancelable) event.preventDefault();
+      const sensitivity = event.pointerType === 'mouse' ? 0.003 : 0.005;
+      this.rotate(event.clientX - this.lookX, event.clientY - this.lookY, sensitivity);
+      this.lookX = event.clientX;
+      this.lookY = event.clientY;
+    }
+  };
+
+  private rotate(dx: number, dy: number, sensitivity: number): void {
+    this.yaw -= dx * sensitivity;
+    this.pitch = Math.max(-0.85, Math.min(0.95, this.pitch - dy * sensitivity));
+    // Keep precision stable during long matches without a visible orientation jump.
+    if (Math.abs(this.yaw) > Math.PI * 2) this.yaw %= Math.PI * 2;
+  }
+
+  private onPointerUp = (event: PointerEvent): void => {
+    this.releasePointer(event.pointerId);
+  };
+
+  private onPointerCancel = (event: PointerEvent): void => {
+    this.releasePointer(event.pointerId);
+  };
+
+  private releasePointer(pointerId: number): void {
+    if (pointerId === this.movePointer) {
+      this.movePointer = null;
+      this.joyX = 0;
+      this.joyY = 0;
+      this.stick.style.transform = 'translate(0px, 0px)';
+    }
+    if (pointerId === this.lookPointer) this.lookPointer = null;
+    if (pointerId === this.firePointer) this.firePointer = null;
+    if (pointerId === this.mouseFirePointer) this.mouseFirePointer = null;
+    this.updateButtons();
+  }
+
+  private onKeyDown = (event: KeyboardEvent): void => {
+    if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyR'].includes(event.code)) return;
+    event.preventDefault();
+    this.keys.add(event.code);
+    if (event.code === 'KeyR' && !event.repeat) this.reloadPending = true;
+    this.updateButtons();
+  };
+
+  private onKeyUp = (event: KeyboardEvent): void => {
+    this.keys.delete(event.code);
+    this.updateButtons();
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) this.clearInput();
+  };
+
+  private onPointerLockChange = (): void => {
+    if (document.pointerLockElement !== this.root) {
+      this.mouseFirePointer = null;
+      this.lookPointer = null;
+    }
+  };
+
+  private clearInput = (): void => {
+    this.keys.clear();
+    this.movePointer = null;
+    this.lookPointer = null;
+    this.firePointer = null;
+    this.mouseFirePointer = null;
+    this.joyX = 0;
+    this.joyY = 0;
+    this.sprintToggle = false;
+    this.reloadPending = false;
+    this.stick.style.transform = 'translate(0px, 0px)';
+    this.updateButtons();
+  };
+
+  private updateButtons(): void {
+    this.sprintButton.setAttribute('aria-pressed', String(this.sprint));
+    this.sprintButton.classList.toggle('active', this.sprint);
+    this.fireButton.classList.toggle('active', this.firing);
+  }
+}
