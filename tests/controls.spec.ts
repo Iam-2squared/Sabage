@@ -57,6 +57,19 @@ const moved = (a: { x: number; z: number }, b: { x: number; z: number }) => Math
 test.describe('mobile landscape', () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
 
+  test('short landscape screens keep ammo separate from fire, survivors and zone counters', async ({ page }) => {
+    await start(page, true);
+    for (const [width, height] of [[568, 320], [667, 320], [740, 360]]) {
+      await page.setViewportSize({ width, height });
+      const ammo = (await page.locator('.ammo-panel').boundingBox())!;
+      for (const selector of ['#fire', '.alive-panel', '.zone-panel']) {
+        const other = (await page.locator(selector).boundingBox())!;
+        const overlaps = ammo.x < other.x + other.width && ammo.x + ammo.width > other.x && ammo.y < other.y + other.height && ammo.y + ammo.height > other.y;
+        expect(overlaps, `${width}x${height}: ammo overlaps ${selector}`).toBe(false);
+      }
+    }
+  });
+
   test('starts immediately with 19 BOTs and preserves the specified left/right layout', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

@@ -17,3 +17,4 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 .health-panel{background:#102c34cf;padding:10px 13px;border-radius:4px;width:184px}.ammo-panel{background:#102c34cf;padding:7px 11px 19px;border-radius:4px;top:93px}.ammo-panel small{right:11px;top:40px}.control.active{background:#d3fb8350}.ammo-panel .mini-label{color:#bad0cb}
 @media(max-height:480px){.ammo-panel{top:79px}.health-panel{padding:7px 11px}}
 @media(orientation:portrait){.health-panel{width:110px}.ammo-panel{top:90px}}
+@media(orientation:landscape) and (max-height:380px){.ammo-panel{top:14px;left:50%;right:auto;transform:translateX(-50%);padding:5px 12px 17px}.ammo-panel strong{font-size:24px}.ammo-panel small{top:34px}.alive-panel{padding:9px 12px;gap:8px}.bot-label{font-size:7px;padding-left:8px}}

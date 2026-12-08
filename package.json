@@ -10,7 +10,8 @@
     "test": "vitest run src",
     "test:browser": "playwright test",
     "check:deploy": "cf deploy ./dist --dry-run",
-    "deploy": "cf deploy ./dist"
+    "deploy": "cf deploy ./dist",
+    "test:public": "node scripts/smoke-public.mjs"
   },
   "dependencies": {
     "three": "^0.181.0"

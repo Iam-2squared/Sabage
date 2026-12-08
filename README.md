@@ -50,6 +50,7 @@ npm run check:deploy
 ```sh
 npx playwright install chromium
 npm run test:browser
+npm run test:public
 ```
 
 `/usr/bin/chromium`がある場合はそれを使います。別の実行ファイルは`PLAYWRIGHT_CHROMIUM_PATH`で指定できます。
