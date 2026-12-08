@@ -184,7 +184,7 @@ export class GameRenderer {
     return distance;
   }
 
-  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0): void {
+  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false): void {
     if (sim !== this.previousSimulation) {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
@@ -198,7 +198,7 @@ export class GameRenderer {
     for (const actor of sim.actors) {
       let group = this.actors.get(actor.id);
       if (!group) { group = this.createActor(actor.isPlayer); this.actors.set(actor.id, group); }
-      group.visible = actor.alive;
+      group.visible = actor.alive && !(actor.isPlayer && scoped);
       group.position.set(actor.x, actor.y, actor.z);
       const shadow = group.getObjectByName('ground-shadow');
       if (shadow) shadow.position.y = sim.supportHeight(actor) + 0.025 - actor.y;
@@ -226,7 +226,7 @@ export class GameRenderer {
     this.boundaryWall.scale.set(Math.max(sim.safeRadius, 0.01), 1, Math.max(sim.safeRadius, 0.01));
 
     const player = sim.player;
-    this.updateCamera(sim, yaw, pitch);
+    this.updateCamera(sim, yaw, pitch, scoped);
 
     for (const tracer of this.tracers) {
       tracer.life -= dt;
@@ -261,9 +261,18 @@ export class GameRenderer {
   }
 
   /** Camera-only update so aiming never needs a second WebGL draw. */
-  updateCamera(sim: Simulation, yaw: number, pitch: number): void {
+  updateCamera(sim: Simulation, yaw: number, pitch: number, scoped = false): void {
     const player = sim.player;
     this.direction.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    const fov = scoped ? 30 : 66;
+    if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    if (scoped) {
+      this.camera.position.set(player.x, 1.72 + player.y, player.z);
+      this.target.copy(this.camera.position).add(this.direction);
+      this.camera.lookAt(this.target);
+      this.camera.updateMatrixWorld();
+      return;
+    }
     this.anchor.set(player.x, 2.05 + player.y, player.z);
     this.desired.copy(this.anchor).addScaledVector(this.direction, -5.8);
     this.desired.x += Math.cos(yaw) * 0.7;

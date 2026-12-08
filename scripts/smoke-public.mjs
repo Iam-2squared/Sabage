@@ -50,18 +50,20 @@ try {
   const lookX = page.viewportSize().width * 0.7;
   await touch('touchStart', [{ id: 1, x: lookX, y: 130 }, { id: 2, ...joy }, { id: 3, ...fire }]);
   await touch('touchMove', [{ id: 1, x: lookX + 30, y: 125 }, { id: 2, x: joy.x, y: joy.y - 44 }, { id: 3, ...fire }]);
-  await expect.poll(async () => Number(await page.locator('#ammo').textContent()), { timeout: 15000 }).toBeLessThan(24);
+  await expect.poll(async () => Number(await page.locator('#fire').getAttribute('data-shots-fired')), { timeout: 15000 }).toBeGreaterThan(0);
   await page.screenshot({ path: `${output}/battle-multitouch.png` });
   await touch('touchMove', [{ id: 1, x: lookX + 30, y: 125 }, { id: 2, x: joy.x, y: joy.y - 70 }, { id: 3, ...fire }]);
   await expect(page.locator('#joystick')).toHaveClass(/is-sprinting/);
   await touch('touchEnd', []);
   await expect(page.locator('#joystick')).not.toHaveClass(/is-sprinting/);
   await page.locator('#jump').tap();
-  await page.locator('#reload').tap();
-  await expect(page.locator('#reload-status')).toContainText('リロード');
-  await expect(page.locator('#ammo')).toHaveText('24', { timeout: 15000 });
-  report.multitouchAndReload = 'passed';
-  console.log('Public START, multitouch, radial sprint, JUMP and RELOAD passed; waiting for a natural match result.');
+  await page.locator('#scope').tap();
+  await expect(page.locator('#scope-mask')).toBeVisible();
+  await expect(page.locator('#ammo')).toHaveText('∞');
+  await page.locator('#scope').tap();
+  await expect(page.locator('#scope-mask')).toBeHidden();
+  report.multitouchAndScope = 'passed';
+  console.log('Public START, multitouch, radial sprint, JUMP and SCOPE passed; waiting for a natural match result.');
   // Leave the human in the real BOT match; actual combat/storm must produce a result.
   await expect(page.locator('#result-screen')).toBeVisible({ timeout: 180000 });
   report.result = await page.locator('#result-title').textContent();

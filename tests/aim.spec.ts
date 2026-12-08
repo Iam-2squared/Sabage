@@ -70,8 +70,8 @@ test.describe('renderer gameplay integration', () => {
     await expect(page.locator('#hit')).toHaveText('HEADSHOT');
     expect(await page.evaluate(() => {
       const sim = (window as any).__SABAGE__.simulation;
-      return { hp: sim.actors[1].hp, alive: sim.actors[1].alive, ammo: sim.player.ammo, kills: sim.player.kills };
-    })).toEqual({ hp: 0, alive: false, ammo: 22, kills: 1 });
+      return { hp: sim.actors[1].hp, alive: sim.actors[1].alive, shots: sim.player.shotsFired, kills: sim.player.kills };
+    })).toEqual({ hp: 0, alive: false, shots: 2, kills: 1 });
   });
 
   test('centre-camera body aim takes four actual touch-fired shots', async ({ page, context }) => {
@@ -84,8 +84,8 @@ test.describe('renderer gameplay integration', () => {
     await expect(page.locator('#hit')).toHaveText('HIT');
     expect(await page.evaluate(() => {
       const sim = (window as any).__SABAGE__.simulation;
-      return { hp: sim.actors[1].hp, ammo: sim.player.ammo, kills: sim.player.kills };
-    })).toEqual({ hp: 0, ammo: 20, kills: 1 });
+      return { hp: sim.actors[1].hp, shots: sim.player.shotsFired, kills: sim.player.kills };
+    })).toEqual({ hp: 0, shots: 4, kills: 1 });
   });
 
   test('low cover blocks the muzzle even when the camera can aim at an exposed head', async ({ page, context }) => {
@@ -97,7 +97,7 @@ test.describe('renderer gameplay integration', () => {
     expect(await aimAtSnowball(page, 2.38)).toEqual({ hitId: 1, headshot: true });
     const cdp = await context.newCDPSession(page);
     await press(cdp, page, '#fire');
-    await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.simulation.player.ammo)).toBeLessThan(21);
+    await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.simulation.player.shotsFired)).toBeGreaterThan(3);
     await release(cdp);
     expect(await page.evaluate(() => {
       const sim = (window as any).__SABAGE__.simulation;

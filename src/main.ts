@@ -2,7 +2,7 @@ import './style.css';
 import { Controls } from './controls';
 import { GameRenderer } from './renderer';
 import { BattleAudio } from './audio';
-import { Simulation, MAGAZINE } from './simulation';
+import { Simulation } from './simulation';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Screen = 'start' | 'battle' | 'result';
@@ -71,9 +71,9 @@ function boot() {
     if (player.shield > oldShield) audio.play('pickup');
     element('health-fill').style.width = `${Math.max(0, player.hp)}%`;
     element('health-fill').style.background = player.hp < 30 ? '#ff8c8c' : 'var(--acid)';
-    element('ammo').textContent = String(player.ammo);
-    element('reload-status').textContent = player.reloadRemaining > 0 ? `リロード ${player.reloadRemaining.toFixed(1)}s` : '弾薬 ∞';
-    element('reload').classList.toggle('is-active', player.reloadRemaining > 0);
+    element('fire').dataset.shotsFired = String(player.shotsFired);
+    element('scope-mask').hidden = !controls.scoped;
+    element('battle-screen').classList.toggle('scoped', controls.scoped);
     const remaining = Math.ceil(simulation.zoneNextIn);
     element('zone-time').textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
     element('zone-label').textContent = simulation.safeRadius <= 0 ? '安全地帯 消失' : simulation.zoneShrinking ? '安全地帯 縮小中' : '安全地帯 縮小まで';
@@ -124,17 +124,17 @@ function boot() {
       // Update the camera before reading the centre ray: swipes affect this shot immediately.
       recoil *= Math.exp(-42 * dt);
       damageKick *= Math.exp(-12 * dt);
-      renderer.updateCamera(simulation, viewYaw(), viewPitch());
+      renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
       const aim = renderer.getAim();
       const jump = dt > 0 && controls.consumeJump();
       const wasGrounded = simulation.isGrounded(simulation.player);
       simulation.update(dt, { moveX: controls.moveX, moveZ: controls.moveY, yaw: controls.yaw, pitch: controls.pitch,
-        shoot: controls.firing, sprint: controls.sprint, reload: controls.consumeReload(), jump,
+        shoot: controls.firing, sprint: controls.sprint, jump,
         aimOrigin: aim.origin, aimDirection: aim.direction });
       if (jump && wasGrounded && simulation.player.vy > 0) audio.play('jump');
       updateHud(now);
       if (simulation.result) showResult();
-      renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil);
+      renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil, controls.scoped);
     } else if (screen === 'start') {
       renderer.render(simulation, -0.35, -0.12, dt);
     }
@@ -145,7 +145,7 @@ function boot() {
 
   // Development-only seam for repeatable browser checks. Vite removes it from production.
   if (import.meta.env.DEV) {
-    Object.assign(window, { __SABAGE__: { get simulation() { return simulation; }, controls, renderer, start, showResult, home, magazine: MAGAZINE } });
+    Object.assign(window, { __SABAGE__: { get simulation() { return simulation; }, controls, renderer, start, showResult, home } });
   }
 }
 
