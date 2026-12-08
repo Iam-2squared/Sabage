@@ -169,6 +169,23 @@ test.describe('mobile landscape', () => {
     await expect.poll(height).toBe(0);
   });
 
+  test('damage shakes HP briefly and firing creates camera recoil', async ({ page, context }) => {
+    await start(page, true); await isolateControls(page);
+    const cdp = await context.newCDPSession(page);
+    const fire = await center(page, '#fire');
+    const baseline = await page.evaluate(() => (window as any).__SABAGE__.renderer.getAim().direction.y);
+    await touch(cdp, 'touchStart', [{ id: 1, ...fire }]);
+    await expect.poll(async () => page.evaluate(() => {
+      const { simulation, renderer } = (window as any).__SABAGE__;
+      return { ammo: simulation.player.ammo, aimY: renderer.getAim().direction.y };
+    }).then(s => s.ammo < 24 && s.aimY > baseline + 0.001)).toBe(true);
+    await touch(cdp, 'touchEnd', []);
+    await page.evaluate(() => { (window as any).__SABAGE__.simulation.player.hp = 74; });
+    await expect(page.locator('#hp')).toHaveText('74');
+    await expect(page.locator('.health-panel')).toHaveClass(/damage-shake/);
+    await expect(page.locator('.health-panel')).not.toHaveClass(/damage-shake/);
+  });
+
   test('storm death fixes rank, rematch resets twenty actors and title button returns home', async ({ page }) => {
     await start(page, true);
     await page.evaluate(() => {
