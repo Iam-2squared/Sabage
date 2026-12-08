@@ -11,7 +11,7 @@ const json=(value:unknown,status=200,headers:Record<string,string>={})=>Response
 function token(req:Request){const value=(req.headers.get('Cookie')??'').split(';').map(s=>s.trim()).find(s=>s.startsWith(cookieName+'='))?.slice(cookieName.length+1)??'';return tokenPattern.test(value)?value:'';}
 async function kgs(env:Env,op:string,body:unknown){
   if(!env.KGS_SABAGE_INTEGRATION_SECRET)throw Error('unavailable');
-  const request=new Request(KGS+op,{method:'POST',headers:{'Authorization':'Bearer '+env.KGS_SABAGE_INTEGRATION_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error'});
+  const request=new Request(KGS+op,{method:'POST',headers:{'Authorization':'Bearer '+env.KGS_SABAGE_INTEGRATION_SECRET,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual'});
   const r=await env.KGS_IDENTITY.fetch(request);
   if(!r.ok){console.warn('KGS identity status',r.status);throw Error('identity');}
   return await r.json() as {token?:string;member:Member;expiresAt:string};
@@ -52,7 +52,7 @@ export default {async fetch(req:Request,env:Env):Promise<Response>{
       return stub.fetch(new Request('https://arena.internal/connect',{headers}));
     }
     return json({error:'not found'},404);
-  }catch(error){console.warn('Sabage request failed:',stage,error instanceof Error?error.name:'UnknownError');if((env as Env&{SABAGE_SYNTHETIC_TEST?:string}).SABAGE_SYNTHETIC_TEST==='1')console.warn('Synthetic diagnostic:',String(error));return json({error:'authentication failed'},401);}
+  }catch(error){console.warn('Sabage request failed:',stage,error instanceof Error?error.name:'UnknownError');return json({error:'authentication failed'},401);}
 }};
 export class Arena extends DurableObject<Env>{
   private sim=new Simulation(Date.now(),true);
