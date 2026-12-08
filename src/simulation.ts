@@ -1,6 +1,6 @@
 /** The entire match is local: one human and nineteen explicitly labelled bots. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; kind?: 'ice' | 'terrace' | 'dense' }
 export interface Crystal { id: number; x: number; z: number }
 export interface Actor {
   id: number; isPlayer: boolean; x: number; z: number; yaw: number; y: number; vy: number;
@@ -29,7 +29,8 @@ export const HEAD_DAMAGE = 52;
 export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
-export const ARENA_MAP_VERSION = '2';
+export const ONLINE_HALF_SIZE = 86;
+export const ARENA_MAP_VERSION = '3';
 export const INITIAL_RADIUS = 64;
 export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
@@ -138,7 +139,36 @@ export class Simulation {
       [-30,48,2,7,3],[-26,-50,6,3,1.1],[16,36,3,4,2.4],[-30,-30,7,1.3,3.6]
     );
     this.obstacles = blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
-    if (online) { this.spawnCrystals(32); return; }
+    if (online) {
+      // Two stacked fortresses: nested solid terraces form wide, continuous walkable ledges.
+      for (const [x,z] of [[-72,-28],[72,32]]) {
+        for(const [size,height] of [[20,.75],[15,3],[10,5.6],[5.5,8.2],[2.5,11.5]]) {
+          this.obstacles.push({x,z,width:size,depth:size,height,kind:'terrace'});
+        }
+      }
+      // Northern cover maze and southern ice-block yard. Alternating lanes stay open.
+      for(let row=0;row<4;row++)for(let col=0;col<5;col++){
+        const x=-14+col*7+(row%2?1:0),z=60+row*6;
+        const h=[1.05,2.7,3.5,1.65,2.3][(row*2+col)%5];
+        this.obstacles.push({x,z,width:col%2?4.3:3.2,depth:row%2?3.3:2.6,height:h,kind:'dense'});
+      }
+      for(let row=0;row<3;row++)for(let col=0;col<6;col++){
+        const x=-48+col*7+(row%2?1:0),z=-69-row*6;
+        const h=[3.6,1.3,2.1,4.2,1.7,2.9][(row+col)%6];
+        this.obstacles.push({x,z,width:row%2?4.1:3,depth:col%2?2.8:3.7,height:h,kind:'dense'});
+      }
+      // Continuous ice perimeter: overlapping solid segments, taller irregular peaks
+      // are rendered above them. The inner face is exactly at the movement boundary.
+      for(let side=0;side<4;side++)for(let i=0;i<12;i++){
+        const along=-88+i*16, thickness=8+((i*7+side*3)%5)*1.5;
+        const height=12+((i*11+side*5)%9);
+        const across=(ONLINE_HALF_SIZE+thickness/2)*(side%2?1:-1);
+        this.obstacles.push(side<2
+          ?{x:across,z:along,width:thickness,depth:16.5,height,kind:'ice'}
+          :{x:along,z:across,width:16.5,depth:thickness,height,kind:'ice'});
+      }
+      this.spawnCrystals(32); return;
+    }
     this.addActor(0, 26, true);
     for (let i = 1; i < 20; i++) {
       let x = 0, z = 0;
@@ -172,13 +202,14 @@ export class Simulation {
 
   private spawnCrystals(count: number): void {
     // Retire old/outside items to keep every wave fresh and bounded on mobile.
-    this.crystals = this.crystals.filter(c => Math.hypot(c.x, c.z) <= this.safeRadius);
-    const radius = Math.max(0, this.safeRadius - 0.8);
+    this.crystals = this.crystals.filter(c => this.online ? Math.max(Math.abs(c.x),Math.abs(c.z)) < ONLINE_HALF_SIZE-1 : Math.hypot(c.x,c.z) <= this.safeRadius);
+    const radius = this.online ? ONLINE_HALF_SIZE-2 : Math.max(0, this.safeRadius - 0.8);
     if (radius < 1) return;
     let added = 0;
     for (let i = 0; i < count * 100 && added < count; i++) {
       const angle = this.crystalRandom() * Math.PI * 2, distance = Math.sqrt(this.crystalRandom()) * radius;
-      const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
+      const x = this.online ? (this.crystalRandom()*2-1)*radius : Math.cos(angle)*distance;
+      const z = this.online ? (this.crystalRandom()*2-1)*radius : Math.sin(angle)*distance;
       if (this.obstacles.some(b => circleTouchesObstacle(x, z, 0.9, b))) continue;
       if (this.actors.some(a => a.alive && Math.hypot(a.x - x, a.z - z) < 2)) continue;
       if (this.crystals.some(c => Math.hypot(c.x - x, c.z - z) < 1.8)) continue;
@@ -207,6 +238,7 @@ export class Simulation {
   isGrounded(actor: Actor): boolean { return actor.vy === 0 && Math.abs(actor.y - this.supportHeight(actor)) < 0.001; }
 
   private tryStep(actor: Actor, x: number, z: number, climb: boolean): boolean {
+    if (this.online && this.obstacles.some(b=>b.kind==='ice' && circleTouchesObstacle(x,z,BODY_RADIUS,b))) return false;
     const hits = this.obstacles.filter(b => b.height > actor.y + 0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
     if (!hits.length) return true;
     const top = Math.max(...hits.map(b => b.height));
@@ -230,11 +262,12 @@ export class Simulation {
 
   /** Small movement steps prevent sprinting through narrow cover, and axis checks allow sliding. */
   move(actor: Actor, dx: number, dz: number, climb = false): void {
+    const limit = this.online ? ONLINE_HALF_SIZE : MAP_HALF_SIZE;
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
     for (let i = 0; i < steps; i++) {
-      const x = Math.max(-MAP_HALF_SIZE + BODY_RADIUS, Math.min(MAP_HALF_SIZE - BODY_RADIUS, actor.x + dx / steps));
+      const x = Math.max(-limit + BODY_RADIUS, Math.min(limit - BODY_RADIUS, actor.x + dx / steps));
       if (this.tryStep(actor, x, actor.z, climb)) actor.x = x;
-      const z = Math.max(-MAP_HALF_SIZE + BODY_RADIUS, Math.min(MAP_HALF_SIZE - BODY_RADIUS, actor.z + dz / steps));
+      const z = Math.max(-limit + BODY_RADIUS, Math.min(limit - BODY_RADIUS, actor.z + dz / steps));
       if (this.tryStep(actor, actor.x, z, climb)) actor.z = z;
     }
   }
@@ -360,10 +393,23 @@ export class Simulation {
   }
 
   private respawnOnline(actor: Actor): void {
+    const limit=ONLINE_HALF_SIZE-6;
+    const clear=(x:number,z:number)=>!this.obstacles.some(o=>circleTouchesObstacle(x,z,1.4,o));
+    const separated=(x:number,z:number)=>this.actors.every(a=>a.id===actor.id||!a.alive||Math.hypot(a.x-x,a.z-z)>=5);
+    let found=false;
     for(let i=0;i<800;i++){
-      const x=(this.random()*2-1)*60,z=(this.random()*2-1)*60;
-      if(Math.hypot(x,z)>60 || this.blocked(x,z) || this.actors.some(a=>a.id!==actor.id&&a.alive&&Math.hypot(a.x-x,a.z-z)<5))continue;
-      actor.x=x;actor.z=z;break;
+      const x=(this.random()*2-1)*limit,z=(this.random()*2-1)*limit;
+      if(!clear(x,z)||!separated(x,z))continue;
+      actor.x=x;actor.z=z;found=true;break;
+    }
+    if(!found){
+      // Deterministic safe fallback, never reuse a death position inside geometry.
+      let best=-Infinity;
+      for(let x=-limit;x<=limit;x+=4)for(let z=-limit;z<=limit;z+=4){
+        if(!clear(x,z))continue;
+        const distance=Math.min(1000,...this.actors.filter(a=>a.id!==actor.id&&a.alive).map(a=>Math.hypot(a.x-x,a.z-z)));
+        if(distance>best){best=distance;actor.x=x;actor.z=z;}
+      }
     }
     actor.y=0;actor.vy=0;actor.hp=100;actor.shield=0;actor.alive=true;
     this.onlineCooldown.set(actor.id,0.5);

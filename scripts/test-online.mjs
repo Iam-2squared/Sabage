@@ -45,7 +45,7 @@ async function login(n){
   return cookie.split(';')[0];
 }
 async function join(cookie){
-  const r=await dispatch('/api/arena?map=2',{headers:{Origin:origin,Upgrade:'websocket',Cookie:cookie}});
+  const r=await dispatch('/api/arena?map=3',{headers:{Origin:origin,Upgrade:'websocket',Cookie:cookie}});
   assert.equal(r.status,101);
   const ws=r.webSocket;assert.ok(ws);const c={ws,snap:null};clients.push(c);
   ws.accept();ws.addEventListener('message',e=>{c.snap=JSON.parse(e.data);});return c;
@@ -57,10 +57,11 @@ async function until(check,label){
 const idle={moveX:0,moveZ:0,yaw:0,pitch:0,shoot:false,sprint:false,jump:false,scoped:true};
 try{
   assert.equal((await dispatch('/api/session')).status,401);
-  assert.equal((await dispatch('/api/arena?map=2',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
+  assert.equal((await dispatch('/api/arena?map=3',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
   assert.equal((await dispatch('/api/login',{method:'POST',headers:{...headers,Origin:'https://other.test'},body:'{}'})).status,403);
   const c1=await login(1),c2=await login(2);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,200);
+  assert.equal((await dispatch('/api/arena?map=2',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,409);
   const a=await join(c1),b=await join(c2);
   await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
   assert.notEqual(a.snap.self,b.snap.self);
@@ -74,7 +75,7 @@ try{
   const fire=()=>a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999}));
   fire();const firing=setInterval(fire,100);
   try{await until(()=>self().shotsFired>before,'server shot');}finally{clearInterval(firing);}
-  assert.equal(self().hp,100);assert.notEqual(self().kills,999);assert.ok(Math.abs(self().x)<75);
+  assert.equal(self().hp,100);assert.notEqual(self().kills,999);assert.ok(Math.max(Math.abs(self().x),Math.abs(self().z))<86);
   await until(()=>b.snap.actors.find(x=>x.id===a.snap.self)?.shotsFired>before,'remote shot replication');
   a.ws.send(JSON.stringify(idle));b.ws.close();
   await until(()=>a.snap.actors.length===1,'disconnect count');
@@ -86,6 +87,6 @@ try{
   again.ws.close();
   const logout=await dispatch('/api/logout',{method:'POST',headers:{...headers,Cookie:c1},body:'{}'});assert.equal(logout.status,200);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,401);
-  assert.equal((await dispatch('/api/arena?map=2',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,401);
+  assert.equal((await dispatch('/api/arena?map=3',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,401);
   console.log('PASS: real local Worker + SQLite Durable Object + two WebSocket clients; authentication, shared presence, shooting, spoof rejection, disconnect, reconnect, logout.');
 }finally{for(const c of clients)try{c.ws.close();}catch{}await mf.dispose();rmSync(runtime,{recursive:true,force:true});}
