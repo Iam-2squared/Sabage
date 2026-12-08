@@ -63,3 +63,7 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 #enemy-radar{position:absolute;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:clamp(88px,18vw,160px);height:auto;pointer-events:none;filter:drop-shadow(0 2px 4px #102c3460)}
 @media(orientation:landscape) and (max-height:380px){.ammo-panel{top:calc(max(14px,env(safe-area-inset-top)) + clamp(48px,10vw,89px) + 4px)}}
 @media(orientation:portrait){#enemy-radar{width:86px}}
+
+#damage-numbers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.damage-number{position:absolute;top:0;left:0;white-space:nowrap;pointer-events:none;font-size:clamp(17px,3.2vw,25px);font-weight:900;font-variant-numeric:tabular-nums;line-height:1;text-shadow:0 1px 2px #10232e,1px 0 #10232e,-1px 0 #10232e,0 -1px #10232e}
+.damage-number.shield-damage{color:#41baff}.damage-number.hp-damage{color:#bfc5ca}

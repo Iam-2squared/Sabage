@@ -6,7 +6,7 @@ export interface Actor {
   id: number; isPlayer: boolean; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; shield: number; shotsFired: number; alive: boolean; kills: number;
 }
-export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean }
+export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3 }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
   shoot: boolean; sprint: boolean; jump?: boolean;
@@ -316,8 +316,15 @@ export class Simulation {
       firingDirection = normalise({ x: target.x - from.x, y: target.y - from.y, z: target.z - from.z });
     }
     const hit = this.trace(from, firingDirection, actor.id);
-    this.shots.push({ from, to: at(from, firingDirection, hit.distance), shooterId: actor.id, hitId: hit.actor?.id ?? null, headshot: hit.headshot });
-    if (hit.actor) this.damage(hit.actor, hit.headshot ? HEAD_DAMAGE : BODY_DAMAGE, actor);
+    const shot:Shot={from,to:at(from,firingDirection,hit.distance),shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
+    if(hit.actor){
+      const target=hit.actor,hp=target.hp,shield=target.shield;
+      shot.hitHead={x:target.x,y:target.y+2.95,z:target.z};
+      this.damage(target,hit.headshot?HEAD_DAMAGE:BODY_DAMAGE,actor);
+      shot.shieldDamage=shield-target.shield;
+      shot.damage=shot.shieldDamage+hp-target.hp;
+    }
+    this.shots.push(shot);
     if (actor.isPlayer) {
       const horizontal = Math.hypot(firingDirection.x, firingDirection.z);
       if (horizontal > 0.001) this.move(actor, -firingDirection.x / horizontal * RECOIL_DISTANCE, -firingDirection.z / horizontal * RECOIL_DISTANCE);

@@ -15,6 +15,7 @@ export class Controls {
   private movePointer: number | null = null;
   private lookPointer: number | null = null;
   private firePointer: number | null = null;
+  private fireAim: {x:number;y:number;cx:number;cy:number;radius:number;outside:boolean} | null = null;
   private mouseFiring = false;
   private mousePosition: {x:number;y:number} | null = null;
   private lookX = 0;
@@ -57,6 +58,7 @@ export class Controls {
     this.listen(window, 'pointermove', this.onPointerMove, { passive: false });
     this.listen(window, 'pointerup', this.onPointerUp);
     this.listen(window, 'pointercancel', this.onPointerCancel);
+    this.listen(this.fireButton, 'lostpointercapture', this.onPointerCancel);
     this.listen(window, 'keydown', this.onKeyDown);
     this.listen(window, 'keyup', this.onKeyUp);
     this.listen(window, 'blur', this.clearInput);
@@ -212,6 +214,8 @@ export class Controls {
     event.preventDefault();
     event.stopPropagation();
     this.firePointer = event.pointerId;
+    const bounds=this.fireButton.getBoundingClientRect();
+    this.fireAim={x:event.clientX,y:event.clientY,cx:bounds.left+bounds.width/2,cy:bounds.top+bounds.height/2,radius:Math.min(bounds.width,bounds.height)/2,outside:false};
     this.capture(this.fireButton, event.pointerId);
     this.updateButtons();
   };
@@ -250,6 +254,18 @@ export class Controls {
       this.updateJoystick(event);
       return;
     }
+    if (event.pointerId === this.firePointer && this.fireAim) {
+      if (event.cancelable) event.preventDefault();
+      const a=this.fireAim,x=event.clientX,y=event.clientY,dx=x-a.cx,dy=y-a.cy,dist=Math.hypot(dx,dy);
+      if(dist>a.radius){
+        // The circle itself is a dead zone. The first outward motion uses only
+        // the portion beyond the rim; afterwards the finger acts as free look.
+        if(a.outside)this.rotate(x-a.x,y-a.y,0.005);
+        else this.rotate(dx*(1-a.radius/dist),dy*(1-a.radius/dist),0.005);
+      }
+      a.x=x;a.y=y;a.outside=dist>a.radius;
+      return;
+    }
     if (event.pointerId === this.lookPointer) {
       if (event.cancelable) event.preventDefault();
       const sensitivity = 0.005;
@@ -284,7 +300,7 @@ export class Controls {
       this.stick.style.transform = 'translate(0px, 0px)';
     }
     if (pointerId === this.lookPointer) this.lookPointer = null;
-    if (pointerId === this.firePointer) this.firePointer = null;
+    if (pointerId === this.firePointer) { this.firePointer = null; this.fireAim=null; }
     this.updateButtons();
   }
 
@@ -316,6 +332,7 @@ export class Controls {
     this.movePointer = null;
     this.lookPointer = null;
     this.firePointer = null;
+    this.fireAim = null;
     this.mouseFiring = false;
     this.mousePosition = null;
     this.joyX = 0;

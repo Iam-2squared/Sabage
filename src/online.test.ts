@@ -69,3 +69,12 @@ describe('ice perimeter and stacked fortresses',()=>{
     }
   });
 });
+
+it('online hits carry authoritative shield and HP damage and head position',()=>{
+  const s=new Simulation(42,true),a=s.joinOnline(),b=s.joinOnline();
+  s.obstacles=[];s.crystals=[];a.x=0;a.z=0;b.x=0;b.z=-5;b.shield=10;
+  let hit;
+  for(let i=0;i<8&&!hit;i++){s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));hit=s.shots.find(s=>s.hitId===b.id);}
+  expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:10,hitHead:{x:0,y:2.95,z:-5}});
+  expect(b.hp).toBe(84);expect(b.shield).toBe(0);
+});
