@@ -57,13 +57,12 @@ const moved = (a: { x: number; z: number }, b: { x: number; z: number }) => Math
 test.describe('mobile landscape', () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
 
-  test('landscape sizes keep HP and ammo clear of the controls and counters', async ({ page }) => {
+  test('landscape sizes keep HP and radar clear of the controls and counters without AMMO', async ({ page }) => {
     await start(page, true);
     for (const [width, height] of [[568, 320], [667, 320], [740, 360], [844, 390]]) {
       await page.setViewportSize({ width, height });
-      const ammo = (await page.locator('.ammo-panel').boundingBox())!;
+      await expect(page.locator('.ammo-panel')).toHaveCount(0);
       const radar=(await page.locator('#enemy-radar').boundingBox())!;
-      expect(radar.y+radar.height<=ammo.y||radar.x+radar.width<=ammo.x||ammo.x+ammo.width<=radar.x).toBe(true);
       const hp = (await page.locator('.health-panel').boundingBox())!;
       for (const selector of ['#joystick', '.alive-panel']) {
         const other = (await page.locator(selector).boundingBox())!;
@@ -80,8 +79,8 @@ test.describe('mobile landscape', () => {
       expect(fire.x, `${width}x${height}: fire stays right`).toBeGreaterThan(width / 2);
       for (const selector of ['#fire', '#jump', '.alive-panel', '.zone-panel']) {
         const other = (await page.locator(selector).boundingBox())!;
-        const overlaps = ammo.x < other.x + other.width && ammo.x + ammo.width > other.x && ammo.y < other.y + other.height && ammo.y + ammo.height > other.y;
-        expect(overlaps, `${width}x${height}: ammo overlaps ${selector}`).toBe(false);
+        const overlaps = radar.x < other.x + other.width && radar.x + radar.width > other.x && radar.y < other.y + other.height && radar.y + radar.height > other.y;
+        expect(overlaps, `${width}x${height}: radar overlaps ${selector}`).toBe(false);
       }
     }
   });
@@ -202,7 +201,7 @@ test.describe('mobile landscape', () => {
   test('scope toggles, zooms the actual camera and allows continuous touch fire', async ({ page, context }) => {
     await start(page, true); await isolateControls(page);
     await expect(page.locator('#reload')).toHaveCount(0);
-    await expect(page.locator('#ammo')).toHaveText('∞');
+    await expect(page.locator('#ammo')).toHaveCount(0);
     await page.locator('#scope').tap();
     await expect(page.locator('#scope')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#scope-mask')).toBeVisible();
@@ -214,6 +213,36 @@ test.describe('mobile landscape', () => {
     await page.locator('#scope').tap();
     await expect(page.locator('#scope-mask')).toBeHidden();
     await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.renderer.camera.fov)).toBe(66);
+  });
+
+  test('holding FIRE and dragging outside aims without stopping fire',async({page,context})=>{
+    await start(page,true);await isolateControls(page);
+    const cdp=await context.newCDPSession(page),fire=await center(page,'#fire');
+    await touch(cdp,'touchStart',[{id:1,...fire}]);
+    await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(0);
+    const before=await state(page);
+    await touch(cdp,'touchMove',[{id:1,x:fire.x-8,y:fire.y}]);
+    expect((await state(page)).yaw).toBeCloseTo(before.yaw);
+    await touch(cdp,'touchMove',[{id:1,x:fire.x-95,y:fire.y-48}]);
+    await expect.poll(async()=>{const s=await state(page);return s.yaw>before.yaw+.15&&s.pitch>before.pitch+.08&&s.shots>before.shots&&s.firing;}).toBe(true);
+    const turned=await state(page);
+    await touch(cdp,'touchMove',[{id:1,...fire}]);
+    expect((await state(page)).yaw).toBeCloseTo(turned.yaw);
+    await touch(cdp,'touchEnd',[]);
+    await expect.poll(async()=> (await state(page)).firing).toBe(false);
+  });
+
+  test('damage labels show actual numbers over enemies, blue shield and grey HP, then expire',async({page})=>{
+    await start(page,true);await isolateControls(page);
+    await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;const b=s.actors[1];b.x=0;b.z=-8;b.shield=10;b.hp=100;b.alive=true;s.actors.slice(2).forEach((a:any)=>a.alive=false);c.pitch=0;c.yaw=0;});
+    await page.locator('#scope').tap();
+    const cdp=await page.context().newCDPSession(page),fire=await center(page,'#fire');
+    await touch(cdp,'touchStart',[{id:1,...fire}]);
+    const blue=page.locator('#damage-numbers .shield-damage').first(),grey=page.locator('#damage-numbers .hp-damage').first();
+    await expect(blue).toHaveText('26');await expect(blue).toBeVisible();
+    await expect(grey).toHaveText('26');await expect(grey).toBeVisible();
+    await touch(cdp,'touchEnd',[]);
+    await expect(page.locator('#damage-numbers span')).toHaveCount(0,{timeout:5000});
   });
 
   test('damage shakes HP briefly and firing creates camera recoil', async ({ page, context }) => {

@@ -185,9 +185,11 @@ describe('shield, climbing and recoil', () => {
     sim.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(sim.actors[1].shield).toBe(0);
     expect(sim.actors[1].hp).toBe(84);
+    expect(sim.shots[0]).toMatchObject({damage:26,shieldDamage:10,hitId:1,hitHead:{x:0,y:2.95,z:-10}});
     const other = duel(); other.actors[1].shield = 100;
     other.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(other.actors[1].shield).toBe(74); expect(other.actors[1].hp).toBe(100);
+    expect(other.shots[0]).toMatchObject({damage:26,shieldDamage:26});
   });
   it('jumps into a wall, stands on its top, jumps again and falls off the edge', () => {
     const sim = duel(); sim.actors[1].alive=false;
@@ -209,5 +211,15 @@ describe('shield, climbing and recoil', () => {
     stopped.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(stopped.player.z).toBeLessThanOrEqual(0.021);
     expect(circleTouchesObstacle(stopped.player.x,stopped.player.z,0.63,stopped.obstacles[0])).toBe(false);
+  });
+});
+
+describe('damage number payload',()=>{
+  it('reports actual HP damage, capped at remaining health, and no damage for a blocked shot',()=>{
+    const s=duel();s.actors[1].hp=8;
+    s.update(.01,{...IDLE_INPUT,shoot:true});
+    expect(s.shots[0]).toMatchObject({damage:8,shieldDamage:0,hitId:1});
+    const b=duel();b.obstacles=[box];b.update(.01,{...IDLE_INPUT,shoot:true});
+    expect(b.shots[0].hitId).toBeNull();expect(b.shots[0].damage).toBeUndefined();
   });
 });

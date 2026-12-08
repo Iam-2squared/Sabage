@@ -22,6 +22,7 @@ export class GameRenderer {
   private previousSimulation: Simulation | null = null;
   private lastShots: unknown = null;
   private readonly disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
+  private readonly projected = new THREE.Vector3();
   private readonly direction = new THREE.Vector3(0, 0, -1);
   private readonly target = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
@@ -315,6 +316,13 @@ export class GameRenderer {
     this.target.copy(this.camera.position).add(this.direction);
     this.camera.lookAt(this.target);
     this.camera.updateMatrixWorld();
+  }
+
+  /** Project a world-space damage label using the exact rendered camera. */
+  projectHead(point:Point):{x:number;y:number}|null{
+    const p=this.projected.set(point.x,point.y,point.z).project(this.camera);
+    if(p.z< -1||p.z>1||Math.abs(p.x)>1||Math.abs(p.y)>1)return null;
+    return {x:(p.x+1)*.5*this.container.clientWidth,y:(1-p.y)*.5*this.container.clientHeight};
   }
 
   getAim(): { origin: Point; direction: Point } {
