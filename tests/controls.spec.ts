@@ -19,7 +19,7 @@ async function start(page: Page, touch = false) {
 async function isolateControls(page: Page) {
   await page.evaluate(() => {
     const { simulation: sim, controls } = (window as any).__SABAGE__;
-    sim.obstacles = [];
+    sim.obstacles = []; sim.crystals = [];
     sim.player.x = 0;
     sim.player.z = 0;
     sim.actors.slice(1).forEach((actor: any, i: number) => { actor.x = 1000 + i * 20; actor.z = 1000; });
@@ -167,6 +167,22 @@ test.describe('mobile landscape', () => {
     const height = () => page.evaluate(() => (window as any).__SABAGE__.simulation.player.y);
     await expect.poll(height).toBeGreaterThan(0.3);
     await expect.poll(height).toBe(0);
+  });
+
+  test('crystal pickup updates shield below HP and actual recoil moves the character', async ({ page, context }) => {
+    await start(page, true); await isolateControls(page);
+    await page.evaluate(() => { const {simulation:s}=(window as any).__SABAGE__; s.crystals=[{id:999,x:s.player.x,z:s.player.z}]; });
+    await expect(page.locator('#shield')).toHaveText('10');
+    await expect(page.locator('#hp')).toHaveText('100');
+    await expect(page.locator('#shield-fill')).toHaveCSS('width', /px/);
+    const hp=(await page.locator('#health-fill').boundingBox())!;
+    const shield=(await page.locator('#shield-fill').boundingBox())!;
+    expect(shield.y).toBeGreaterThan(hp.y);
+    const before=await state(page);
+    const cdp=await context.newCDPSession(page), fire=await center(page,'#fire');
+    await touch(cdp,'touchStart',[{id:1,...fire}]);
+    await expect.poll(async()=> (await state(page)).z).toBeGreaterThan(before.z+0.15);
+    await touch(cdp,'touchEnd',[]);
   });
 
   test('damage shakes HP briefly and firing creates camera recoil', async ({ page, context }) => {

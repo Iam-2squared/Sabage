@@ -1,9 +1,10 @@
 /** The entire match is local: one human and nineteen explicitly labelled bots. */
 export interface Vec3 { x: number; y: number; z: number }
 export interface Obstacle { x: number; z: number; width: number; depth: number; height: number }
+export interface Crystal { id: number; x: number; z: number }
 export interface Actor {
   id: number; isPlayer: boolean; x: number; z: number; yaw: number; y: number; vy: number;
-  hp: number; ammo: number; reloadRemaining: number; alive: boolean; kills: number;
+  hp: number; shield: number; ammo: number; reloadRemaining: number; alive: boolean; kills: number;
 }
 export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean }
 export interface PlayerInput {
@@ -18,6 +19,11 @@ export const SNOWBALLS = [
   { y: 1.62, radius: 0.5, head: false },
   { y: 2.38, radius: 0.35, head: true },
 ] as const;
+export const MAX_SHIELD = 100;
+export const CRYSTAL_VALUE = 10;
+export const CRYSTAL_INTERVAL = 10;
+export const MAX_CRYSTALS = 90;
+export const RECOIL_DISTANCE = 0.24;
 export const MAGAZINE = 24;
 export const RELOAD_SECONDS = 1.7;
 export const BODY_DAMAGE = 26;
@@ -84,6 +90,10 @@ export function circleTouchesObstacle(x: number, z: number, radius: number, box:
 export class Simulation {
   actors: Actor[] = [];
   obstacles: Obstacle[] = [];
+  crystals: Crystal[] = [];
+  private crystalId = 0;
+  private crystalRandomState = 1;
+  private nextCrystalWave = CRYSTAL_INTERVAL;
   elapsed = 0;
   safeRadius = INITIAL_RADIUS;
   result: Result | null = null;
@@ -99,6 +109,7 @@ export class Simulation {
 
   constructor(seed = Date.now()) {
     this.randomState = seed >>> 0 || 1;
+    this.crystalRandomState = (seed ^ 0x8ec2a6d5) >>> 0;
     const blocks: [number, number, number, number, number][] = [
       [-12, 16, 7, 3, 3], [12, 12, 4, 7, 3.5], [-6, -7, 5, 5, 2.4], [9, -15, 8, 2.5, 3],
       [-25, -5, 3, 10, 3.2], [29, -5, 6, 5, 2.8], [0, 40, 7, 3, 2.6], [-29, 28, 8, 3, 3],
@@ -106,6 +117,12 @@ export class Simulation {
       [44, 10, 7, 3, 3], [-40, -29, 4, 8, 3.2], [41, -27, 5, 6, 3], [-20, 45, 4, 5, 2.5],
       [21, 47, 6, 3, 2.8], [2, -45, 9, 3, 3], [-51, -9, 6, 3, 3], [52, -9, 3, 7, 3.5],
       [-9, 4, 3, 3, 1.25], [18, 0, 3, 3, 1.3], [-28, -19, 3, 3, 1.4], [36, 45, 4, 4, 2],
+      [-5, 15, 3, 3, 1.0], [6, 33, 4, 4, 1.4], [-16, 34, 4, 3, 2.1], [19, 26, 3, 5, 1.6],
+      [-7, 49, 4, 3, 2.3], [11, 53, 4, 4, 1.2], [-36, 17, 3, 4, 1.8], [39, 20, 4, 4, 1.4],
+      [-16, -13, 4, 3, 1.2], [5, -3, 3, 3, 1.0], [15, -26, 4, 3, 2.3], [-9, -25, 3, 4, 1.5],
+      [-35, -10, 3, 4, 2.0], [36, -13, 3, 3, 1.2], [-31, -40, 4, 4, 2.4], [13, -39, 3, 4, 1.4],
+      [-16, -47, 4, 4, 1.7], [35, -43, 3, 3, 1.6], [-47, 24, 4, 4, 2.3], [51, 24, 3, 4, 1.5],
+      [-39, 40, 4, 3, 1.3], [47, 38, 4, 4, 2.1], [-53, -23, 4, 4, 1.5], [50, -21, 3, 3, 1.3],
     ];
     this.obstacles = blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
     this.addActor(0, 26, true);
@@ -118,6 +135,7 @@ export class Simulation {
       }
       this.addActor(x, z, false);
     }
+    this.spawnCrystals(32);
   }
 
   private random(): number {
@@ -127,20 +145,81 @@ export class Simulation {
   }
   private addActor(x: number, z: number, isPlayer: boolean): void {
     const id = this.actors.length;
-    this.actors.push({ id, isPlayer, x, z, yaw: 0, y: 0, vy: 0, hp: 100, ammo: MAGAZINE, reloadRemaining: 0, alive: true, kills: 0 });
+    this.actors.push({ id, isPlayer, x, z, yaw: 0, y: 0, vy: 0, hp: 100, shield: 0, ammo: MAGAZINE, reloadRemaining: 0, alive: true, kills: 0 });
     this.brains.push({ cooldown: 4 + this.random() * 2, targetId: -1, rethink: this.random(), strafe: this.random() < 0.5 ? -1 : 1, stuck: 0 });
   }
   private blocked(x: number, z: number): boolean {
     return this.obstacles.some(box => circleTouchesObstacle(x, z, BODY_RADIUS, box));
   }
+  private crystalRandom(): number {
+    this.crystalRandomState = (Math.imul(this.crystalRandomState, 1664525) + 1013904223) >>> 0;
+    return this.crystalRandomState / 4294967296;
+  }
+
+  private spawnCrystals(count: number): void {
+    // Retire old/outside items to keep every wave fresh and bounded on mobile.
+    this.crystals = this.crystals.filter(c => Math.hypot(c.x, c.z) <= this.safeRadius);
+    const radius = Math.max(0, this.safeRadius - 0.8);
+    if (radius < 1) return;
+    let added = 0;
+    for (let i = 0; i < count * 100 && added < count; i++) {
+      const angle = this.crystalRandom() * Math.PI * 2, distance = Math.sqrt(this.crystalRandom()) * radius;
+      const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
+      if (this.obstacles.some(b => circleTouchesObstacle(x, z, 0.9, b))) continue;
+      if (this.actors.some(a => a.alive && Math.hypot(a.x - x, a.z - z) < 2)) continue;
+      if (this.crystals.some(c => Math.hypot(c.x - x, c.z - z) < 1.8)) continue;
+      this.crystals.push({ id: ++this.crystalId, x, z }); added++;
+      if (this.crystals.length > MAX_CRYSTALS) this.crystals.shift();
+    }
+  }
+
+  private collectCrystals(): void {
+    this.crystals = this.crystals.filter(c => {
+      const actor = this.actors.find(a => a.alive && a.y < 0.75 && a.shield < MAX_SHIELD && Math.hypot(a.x - c.x, a.z - c.z) <= 1.25);
+      if (!actor) return true;
+      actor.shield = Math.min(MAX_SHIELD, actor.shield + CRYSTAL_VALUE);
+      return false;
+    });
+  }
+
+  /** Highest surface beneath the snowman's collision footprint. */
+  supportHeight(actor: Actor): number {
+    let top = 0;
+    for (const b of this.obstacles) {
+      if (b.height <= actor.y + 0.001 && circleTouchesObstacle(actor.x, actor.z, BODY_RADIUS, b)) top = Math.max(top, b.height);
+    }
+    return top;
+  }
+  isGrounded(actor: Actor): boolean { return actor.vy === 0 && Math.abs(actor.y - this.supportHeight(actor)) < 0.001; }
+
+  private tryStep(actor: Actor, x: number, z: number, climb: boolean): boolean {
+    const hits = this.obstacles.filter(b => b.height > actor.y + 0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
+    if (!hits.length) return true;
+    const top = Math.max(...hits.map(b => b.height));
+    // A jump into a nearby wall mantles up to 4m; normal walking and recoil never climb.
+    if (climb && actor.isPlayer && actor.vy > 0 && actor.y > this.supportHeight(actor) + 0.25 && top - actor.y <= 3.8) {
+      actor.y = top; actor.vy = 0; return true;
+    }
+    return false;
+  }
+
+  private fall(actor: Actor, dt: number): void {
+    const floor = this.supportHeight(actor);
+    if (actor.vy === 0 && actor.y <= floor + 0.001) { actor.y = floor; return; }
+    actor.vy -= 14 * dt;
+    const next = actor.y + actor.vy * dt;
+    if (actor.vy <= 0 && next <= floor) { actor.y = floor; actor.vy = 0; }
+    else actor.y = Math.max(0, next);
+  }
+
   /** Small movement steps prevent sprinting through narrow cover, and axis checks allow sliding. */
-  move(actor: Actor, dx: number, dz: number): void {
+  move(actor: Actor, dx: number, dz: number, climb = false): void {
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
     for (let i = 0; i < steps; i++) {
       const x = Math.max(-MAP_HALF_SIZE + BODY_RADIUS, Math.min(MAP_HALF_SIZE - BODY_RADIUS, actor.x + dx / steps));
-      if (!this.blocked(x, actor.z)) actor.x = x;
+      if (this.tryStep(actor, x, actor.z, climb)) actor.x = x;
       const z = Math.max(-MAP_HALF_SIZE + BODY_RADIUS, Math.min(MAP_HALF_SIZE - BODY_RADIUS, actor.z + dz / steps));
-      if (!this.blocked(actor.x, z)) actor.z = z;
+      if (this.tryStep(actor, actor.x, z, climb)) actor.z = z;
     }
   }
 
@@ -170,6 +249,8 @@ export class Simulation {
   }
   private damage(actor: Actor, amount: number, source?: Actor): void {
     if (!actor.alive || this.result) return;
+    // Shield absorbs weapon damage first. Storm still costs HP directly.
+    if (source) { const absorbed = Math.min(actor.shield, amount); actor.shield -= absorbed; amount -= absorbed; }
     actor.hp = Math.max(0, actor.hp - amount);
     if (actor.hp > 0) return;
     actor.alive = false;
@@ -190,6 +271,10 @@ export class Simulation {
     const hit = this.trace(from, firingDirection, actor.id);
     this.shots.push({ from, to: at(from, firingDirection, hit.distance), shooterId: actor.id, hitId: hit.actor?.id ?? null, headshot: hit.headshot });
     if (hit.actor) this.damage(hit.actor, hit.headshot ? HEAD_DAMAGE : BODY_DAMAGE, actor);
+    if (actor.isPlayer) {
+      const horizontal = Math.hypot(firingDirection.x, firingDirection.z);
+      if (horizontal > 0.001) this.move(actor, -firingDirection.x / horizontal * RECOIL_DISTANCE, -firingDirection.z / horizontal * RECOIL_DISTANCE);
+    }
     if (actor.ammo === 0) this.reload(actor);
     return true;
   }
@@ -197,7 +282,7 @@ export class Simulation {
   update(dt: number, input: PlayerInput = IDLE_INPUT): void {
     this.shots = [];
     if (this.result || !Number.isFinite(dt) || dt <= 0) return;
-    if (input.jump && this.player.alive && this.player.y === 0) this.player.vy = 6.6;
+    if (input.jump && this.player.alive && this.isGrounded(this.player)) this.player.vy = 7.2;
     // Substeps keep firing, storm damage and collision stable under dropped frames.
     let remaining = Math.min(dt, 1);
     while (remaining > 1e-7 && !this.result) {
@@ -210,6 +295,9 @@ export class Simulation {
     if (this.elapsed <= ZONE_DELAY) this.safeRadius = INITIAL_RADIUS;
     else if (this.elapsed <= 160) this.safeRadius = INITIAL_RADIUS + (6 - INITIAL_RADIUS) * ((this.elapsed - ZONE_DELAY) / (160 - ZONE_DELAY));
     else this.safeRadius = Math.max(0, 6 * (MATCH_SECONDS - this.elapsed) / (MATCH_SECONDS - 160));
+    if (this.elapsed + 1e-7 >= this.nextCrystalWave) {
+      this.spawnCrystals(12); this.nextCrystalWave += CRYSTAL_INTERVAL;
+    }
     for (const actor of this.actors) {
       if (!actor.alive) continue;
       if (actor.reloadRemaining > 0) {
@@ -219,16 +307,12 @@ export class Simulation {
     }
     const player = this.player;
     player.yaw = input.yaw;
-    if (player.y > 0 || player.vy > 0) {
-      player.vy -= 14 * dt;
-      player.y = Math.max(0, player.y + player.vy * dt);
-      if (player.y === 0) player.vy = 0;
-    }
+    this.fall(player, dt);
     const magnitude = Math.hypot(input.moveX, input.moveZ), scale = magnitude > 1 ? 1 / magnitude : 1;
     const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
     const forward = direction(input.yaw), right = { x: Math.cos(input.yaw), z: -Math.sin(input.yaw) };
     this.move(player, (right.x * input.moveX + forward.x * input.moveZ) * scale * speed * dt,
-      (right.z * input.moveX + forward.z * input.moveZ) * scale * speed * dt);
+      (right.z * input.moveX + forward.z * input.moveZ) * scale * speed * dt, true);
     if (input.reload) this.reload();
     this.playerCooldown = Math.max(0, this.playerCooldown - dt);
     if (input.shoot && this.playerCooldown <= 0) {
@@ -246,6 +330,7 @@ export class Simulation {
         this.damage(actor, damageRate * dt);
       }
     }
+    this.collectCrystals();
     // At radius zero everyone is exposed, including the exact centre point.
     if (!this.result && this.elapsed >= MATCH_SECONDS) {
       for (const actor of this.actors) {

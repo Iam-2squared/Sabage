@@ -25,6 +25,7 @@ try {
   await page.locator('#start').tap();
   await expect(page.locator('#battle-screen')).toBeVisible();
   await expect(page.locator('#alive')).toHaveText('20');
+  await expect(page.locator('#shield')).toBeVisible();
   const viewportWidth = page.viewportSize().width;
   const joystickBounds = await page.locator('#joystick').boundingBox();
   const jumpBounds = await page.locator('#jump').boundingBox();

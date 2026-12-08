@@ -9,7 +9,7 @@ async function startFixture(page: Page) {
     // Isolate renderer -> controls -> main-loop -> simulation integration from AI decisions.
     // All firing, damage, collision and result logic remains the real implementation.
     sim.bot = () => {};
-    sim.obstacles = [];
+    sim.obstacles = []; sim.crystals = [];
     sim.actors.slice(2).forEach((actor: any) => { actor.alive = false; });
     sim.player.x = 0;
     sim.player.z = 0;
