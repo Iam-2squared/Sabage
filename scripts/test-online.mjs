@@ -10,35 +10,36 @@ const {Miniflare,Response}=createRequire(pathJoin(runtime,'package.json'))('mini
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
 const origin='https://sabage.example.test',secret=randomBytes(32).toString('hex');
+const mockCode=`
 const sessions=new Map();
-const mf=new Miniflare({
-  modules:true,scriptPath:'.cloudflare/output/v1/workers/default/bundle/index.js',
-  compatibilityDate:'2026-07-30',
-  durableObjects:{ARENA:{className:'Arena',useSQLite:true}},
-  bindings:{KGS_SABAGE_INTEGRATION_SECRET:secret},
-  serviceBindings:{
-    ASSETS:()=>new Response('asset'),
-    async KGS_IDENTITY(req){
-      if(req.headers.get('Authorization')!=='Bearer '+secret)return new Response('forbidden',{status:404});
-      const op=new URL(req.url).pathname.split('/').at(-1),body=await req.json();
-      if(op==='login'){
-        if(![1,2].includes(body.attendanceNumber)||body.accountPin!=='0123')return new Response('wrong',{status:401});
-        const token=randomBytes(32).toString('base64url'),member={id:'synthetic-'+body.attendanceNumber,name:'Test '+body.attendanceNumber};
-        sessions.set(token,member);
-        return Response.json({member,token,expiresAt:new Date(Date.now()+60000).toISOString()});
-      }
-      if(op==='logout'){sessions.delete(body.token);return Response.json({ok:true});}
-      const member=sessions.get(body.token);
-      return member?Response.json({member,expiresAt:new Date(Date.now()+60000).toISOString()}):new Response('expired',{status:401});
-    }
+export default {async fetch(req,env){
+  if(req.headers.get('Authorization')!=='Bearer '+env.SECRET)return new Response('forbidden',{status:404});
+  const op=new URL(req.url).pathname.split('/').at(-1),body=await req.json();
+  if(op==='login'){
+    if(![1,2].includes(body.attendanceNumber)||body.accountPin!=='0123')return new Response('wrong',{status:401});
+    const token=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+    const member={id:'synthetic-'+body.attendanceNumber,name:'Test '+body.attendanceNumber};
+    sessions.set(token,member);
+    return Response.json({member,token,expiresAt:new Date(Date.now()+60000).toISOString()});
   }
-});
+  if(op==='logout'){sessions.delete(body.token);return Response.json({ok:true});}
+  const member=sessions.get(body.token);
+  return member?Response.json({member,expiresAt:new Date(Date.now()+60000).toISOString()}):new Response('expired',{status:401});
+}};
+`;
+const mf=new Miniflare({workers:[
+  {name:'sabage',modules:true,scriptPath:'.cloudflare/output/v1/workers/default/bundle/index.js',
+  compatibilityDate:'2026-07-30',durableObjects:{ARENA:{className:'Arena',useSQLite:true}},
+  bindings:{KGS_SABAGE_INTEGRATION_SECRET:secret},
+  serviceBindings:{ASSETS:'kgs-mock',KGS_IDENTITY:'kgs-mock'}},
+  {name:'kgs-mock',modules:true,script:mockCode,compatibilityDate:'2026-07-30',bindings:{SECRET:secret}}
+]});
 const dispatch=(p,opts={})=>mf.dispatchFetch(origin+p,opts);
 const headers={Origin:origin,'Content-Type':'application/json'};
 const clients=[];
 async function login(n){
   const r=await dispatch('/api/login',{method:'POST',headers,body:JSON.stringify({cohortCode:'202511',attendanceNumber:n,accountPin:'0123',member:{id:'forged'}})});
-  assert.equal(r.status,200);
+  assert.equal(r.status,200,await r.clone().text());
   const body=await r.json();assert.deepEqual(body,{member:{name:'Test '+n}});
   const cookie=r.headers.get('Set-Cookie');assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Strict/);assert.match(cookie,/Secure/);
   return cookie.split(';')[0];
