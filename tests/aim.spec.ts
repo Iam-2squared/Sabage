@@ -41,6 +41,7 @@ async function aimAtSnowball(page: Page, height: number) {
   }, height);
 }
 
+/** Resolve each control's current bounds: movement/boost are left, fire is right. */
 async function press(cdp: CDPSession, page: Page, selector: string, forwardOffset = 0) {
   const box = await page.locator(selector).boundingBox();
   if (!box) throw new Error(`Missing ${selector}`);

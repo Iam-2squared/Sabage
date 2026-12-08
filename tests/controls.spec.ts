@@ -57,11 +57,23 @@ const moved = (a: { x: number; z: number }, b: { x: number; z: number }) => Math
 test.describe('mobile landscape', () => {
   test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
 
-  test('short landscape screens keep ammo separate from fire, survivors and zone counters', async ({ page }) => {
+  test('landscape sizes keep HP and ammo clear of the controls and counters', async ({ page }) => {
     await start(page, true);
-    for (const [width, height] of [[568, 320], [667, 320], [740, 360]]) {
+    for (const [width, height] of [[568, 320], [667, 320], [740, 360], [844, 390]]) {
       await page.setViewportSize({ width, height });
       const ammo = (await page.locator('.ammo-panel').boundingBox())!;
+      const hp = (await page.locator('.health-panel').boundingBox())!;
+      for (const selector of ['#joystick', '#sprint', '.alive-panel']) {
+        const other = (await page.locator(selector).boundingBox())!;
+        const overlaps = hp.x < other.x + other.width && hp.x + hp.width > other.x && hp.y < other.y + other.height && hp.y + hp.height > other.y;
+        expect(overlaps, `${width}x${height}: HP overlaps ${selector}`).toBe(false);
+      }
+      const joy = (await page.locator('#joystick').boundingBox())!;
+      const boost = (await page.locator('#sprint').boundingBox())!;
+      const fire = (await page.locator('#fire').boundingBox())!;
+      expect(joy.x + joy.width, `${width}x${height}: joystick stays left`).toBeLessThan(width / 2);
+      expect(boost.x + boost.width, `${width}x${height}: boost stays left`).toBeLessThan(width / 2);
+      expect(fire.x, `${width}x${height}: fire stays right`).toBeGreaterThan(width / 2);
       for (const selector of ['#fire', '.alive-panel', '.zone-panel']) {
         const other = (await page.locator(selector).boundingBox())!;
         const overlaps = ammo.x < other.x + other.width && ammo.x + ammo.width > other.x && ammo.y < other.y + other.height && ammo.y + ammo.height > other.y;
@@ -77,11 +89,11 @@ test.describe('mobile landscape', () => {
     const look = await page.locator('#look-pad').boundingBox();
     const joy = await page.locator('#joystick').boundingBox();
     const fire = await page.locator('#fire').boundingBox();
-    expect(look!.x).toBe(0);
+    expect(look!.x).toBeCloseTo(422, 0);
     expect(look!.width).toBeCloseTo(422, 0);
-    expect(joy!.x).toBeGreaterThan(422);
+    expect(joy!.x + joy!.width).toBeLessThan(422);
     expect(joy!.y).toBeGreaterThan(195);
-    expect(fire!.y + fire!.height).toBeLessThanOrEqual(joy!.y);
+    expect(fire!.x).toBeGreaterThan(422);
     await expect(page.locator('#world canvas')).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -94,12 +106,12 @@ test.describe('mobile landscape', () => {
     const fire = await center(page, '#fire');
     const before = await state(page);
     await touch(cdp, 'touchStart', [
-      { id: 1, x: 140, y: 140 },
+      { id: 1, x: 570, y: 140 },
       { id: 2, ...joy },
       { id: 3, ...fire },
     ]);
     await touch(cdp, 'touchMove', [
-      { id: 1, x: 205, y: 120 },
+      { id: 1, x: 635, y: 120 },
       { id: 2, x: joy.x, y: joy.y - 44 },
       { id: 3, ...fire },
     ]);
@@ -199,9 +211,9 @@ test.describe('desktop support', () => {
       const root = document.querySelector('#app')! as HTMLElement;
       root.requestPointerLock = () => Promise.reject(new Error('Exercise drag fallback'));
     });
-    await page.mouse.move(150, 160);
+    await page.mouse.move(750, 160);
     await page.mouse.down();
-    await page.mouse.move(240, 135, { steps: 3 });
+    await page.mouse.move(840, 135, { steps: 3 });
     await expect.poll(async () => {
       const now = await state(page);
       return now.yaw < -0.2 && now.pitch > 0 && now.firing && now.ammo < 24;

@@ -25,6 +25,17 @@ try {
   await page.locator('#start').tap();
   await expect(page.locator('#battle-screen')).toBeVisible();
   await expect(page.locator('#alive')).toHaveText('20');
+  const viewportWidth = page.viewportSize().width;
+  const joystickBounds = await page.locator('#joystick').boundingBox();
+  const boostBounds = await page.locator('#sprint').boundingBox();
+  const fireBounds = await page.locator('#fire').boundingBox();
+  const lookBounds = await page.locator('#look-pad').boundingBox();
+  expect(joystickBounds.x + joystickBounds.width, 'production joystick must stay in the left half').toBeLessThan(viewportWidth / 2);
+  expect(boostBounds.x + boostBounds.width, 'production boost must stay in the left half').toBeLessThan(viewportWidth / 2);
+  expect(fireBounds.x, 'production fire must stay in the right half').toBeGreaterThan(viewportWidth / 2);
+  expect(lookBounds.x, 'production look pad must begin at the right half').toBeCloseTo(viewportWidth / 2, 0);
+  expect(lookBounds.width).toBeCloseTo(viewportWidth / 2, 0);
+  report.layout = 'passed: left movement/boost; right look/fire';
   const center = async (selector) => {
     const box = await page.locator(selector).boundingBox();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -33,8 +44,9 @@ try {
   const fire = await center('#fire');
   const cdp = await context.newCDPSession(page);
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(p => ({ ...p, radiusX: 4, radiusY: 4, force: 1 })) });
-  await touch('touchStart', [{ id: 1, x: 130, y: 130 }, { id: 2, ...joy }, { id: 3, ...fire }]);
-  await touch('touchMove', [{ id: 1, x: 160, y: 125 }, { id: 2, x: joy.x, y: joy.y - 44 }, { id: 3, ...fire }]);
+  const lookX = page.viewportSize().width * 0.7;
+  await touch('touchStart', [{ id: 1, x: lookX, y: 130 }, { id: 2, ...joy }, { id: 3, ...fire }]);
+  await touch('touchMove', [{ id: 1, x: lookX + 30, y: 125 }, { id: 2, x: joy.x, y: joy.y - 44 }, { id: 3, ...fire }]);
   await expect.poll(async () => Number(await page.locator('#ammo').textContent()), { timeout: 15000 }).toBeLessThan(24);
   await page.screenshot({ path: `${output}/battle-multitouch.png` });
   await touch('touchEnd', []);
