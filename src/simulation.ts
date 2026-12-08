@@ -2,13 +2,13 @@
 export interface Vec3 { x: number; y: number; z: number }
 export interface Obstacle { x: number; z: number; width: number; depth: number; height: number }
 export interface Actor {
-  id: number; isPlayer: boolean; x: number; z: number; yaw: number;
+  id: number; isPlayer: boolean; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; ammo: number; reloadRemaining: number; alive: boolean; kills: number;
 }
 export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
-  shoot: boolean; sprint: boolean; reload: boolean;
+  shoot: boolean; sprint: boolean; reload: boolean; jump?: boolean;
   /** Optional camera centre ray. The muzzle still checks cover independently. */
   aimOrigin?: Vec3; aimDirection?: Vec3;
 }
@@ -127,7 +127,7 @@ export class Simulation {
   }
   private addActor(x: number, z: number, isPlayer: boolean): void {
     const id = this.actors.length;
-    this.actors.push({ id, isPlayer, x, z, yaw: 0, hp: 100, ammo: MAGAZINE, reloadRemaining: 0, alive: true, kills: 0 });
+    this.actors.push({ id, isPlayer, x, z, yaw: 0, y: 0, vy: 0, hp: 100, ammo: MAGAZINE, reloadRemaining: 0, alive: true, kills: 0 });
     this.brains.push({ cooldown: 4 + this.random() * 2, targetId: -1, rethink: this.random(), strafe: this.random() < 0.5 ? -1 : 1, stuck: 0 });
   }
   private blocked(x: number, z: number): boolean {
@@ -154,7 +154,7 @@ export class Simulation {
     for (const actor of this.actors) {
       if (!actor.alive || actor.id === excludeId) continue;
       for (const ball of SNOWBALLS) {
-        const distance = raySphere(origin, ray, { x: actor.x, y: ball.y, z: actor.z }, ball.radius);
+        const distance = raySphere(origin, ray, { x: actor.x, y: ball.y + actor.y, z: actor.z }, ball.radius);
         if (distance < hit.distance) hit = { distance, actor, headshot: ball.head };
       }
     }
@@ -180,7 +180,7 @@ export class Simulation {
   private fire(actor: Actor, ray: Vec3, aimOrigin?: Vec3): boolean {
     if (!actor.alive || actor.reloadRemaining > 0 || actor.ammo <= 0) { if (actor.ammo <= 0) this.reload(actor); return false; }
     actor.ammo--;
-    const from: Vec3 = { x: actor.x, y: 1.72, z: actor.z };
+    const from: Vec3 = { x: actor.x, y: 1.72 + actor.y, z: actor.z };
     let firingDirection = normalise(ray);
     if (aimOrigin) {
       const cameraHit = this.trace(aimOrigin, firingDirection, actor.id);
@@ -197,6 +197,7 @@ export class Simulation {
   update(dt: number, input: PlayerInput = IDLE_INPUT): void {
     this.shots = [];
     if (this.result || !Number.isFinite(dt) || dt <= 0) return;
+    if (input.jump && this.player.alive && this.player.y === 0) this.player.vy = 6.6;
     // Substeps keep firing, storm damage and collision stable under dropped frames.
     let remaining = Math.min(dt, 1);
     while (remaining > 1e-7 && !this.result) {
@@ -218,6 +219,11 @@ export class Simulation {
     }
     const player = this.player;
     player.yaw = input.yaw;
+    if (player.y > 0 || player.vy > 0) {
+      player.vy -= 14 * dt;
+      player.y = Math.max(0, player.y + player.vy * dt);
+      if (player.y === 0) player.vy = 0;
+    }
     const magnitude = Math.hypot(input.moveX, input.moveZ), scale = magnitude > 1 ? 1 / magnitude : 1;
     const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
     const forward = direction(input.yaw), right = { x: Math.cos(input.yaw), z: -Math.sin(input.yaw) };
@@ -259,8 +265,8 @@ export class Simulation {
         if (!other.alive || other.id === actor.id) continue;
         const distance = Math.hypot(other.x - actor.x, other.z - actor.z);
         // Prefer a visible enemy; bots never know a player through a wall.
-        const ray = normalise({ x: other.x - actor.x, y: 0, z: other.z - actor.z });
-        const visible = this.trace({ x: actor.x, y: 1.62, z: actor.z }, ray, actor.id, distance + 1).actor?.id === other.id;
+        const ray = normalise({ x: other.x - actor.x, y: other.y - actor.y, z: other.z - actor.z });
+        const visible = this.trace({ x: actor.x, y: 1.62 + actor.y, z: actor.z }, ray, actor.id, distance + 1).actor?.id === other.id;
         const score = distance + (visible ? 0 : 24);
         if (score < bestScore) { bestScore = score; brain.targetId = other.id; }
       }
@@ -291,8 +297,8 @@ export class Simulation {
     actor.yaw = Math.atan2(-dx, -dz);
     if (distance < 48 && brain.cooldown <= 0) {
       const aimHead = this.random() < 0.12;
-      const aim = normalise({ x: target.x - actor.x, y: (aimHead ? 2.38 : 1.62) - 1.72, z: target.z - actor.z });
-      const visible = this.trace({ x: actor.x, y: 1.72, z: actor.z }, aim, actor.id, distance + 1).actor?.id === target.id;
+      const aim = normalise({ x: target.x - actor.x, y: (aimHead ? 2.38 : 1.62) + target.y - actor.y - 1.72, z: target.z - actor.z });
+      const visible = this.trace({ x: actor.x, y: 1.72 + actor.y, z: actor.z }, aim, actor.id, distance + 1).actor?.id === target.id;
       brain.cooldown = 1 + this.random() * 0.8;
       if (visible) {
         // Deliberate angular error makes strafing useful, without special treatment of the human.

@@ -63,18 +63,20 @@ test.describe('mobile landscape', () => {
       await page.setViewportSize({ width, height });
       const ammo = (await page.locator('.ammo-panel').boundingBox())!;
       const hp = (await page.locator('.health-panel').boundingBox())!;
-      for (const selector of ['#joystick', '#sprint', '.alive-panel']) {
+      for (const selector of ['#joystick', '.alive-panel']) {
         const other = (await page.locator(selector).boundingBox())!;
         const overlaps = hp.x < other.x + other.width && hp.x + hp.width > other.x && hp.y < other.y + other.height && hp.y + hp.height > other.y;
         expect(overlaps, `${width}x${height}: HP overlaps ${selector}`).toBe(false);
       }
       const joy = (await page.locator('#joystick').boundingBox())!;
-      const boost = (await page.locator('#sprint').boundingBox())!;
+      const jump = (await page.locator('#jump').boundingBox())!;
       const fire = (await page.locator('#fire').boundingBox())!;
       expect(joy.x + joy.width, `${width}x${height}: joystick stays left`).toBeLessThan(width / 2);
-      expect(boost.x + boost.width, `${width}x${height}: boost stays left`).toBeLessThan(width / 2);
+      expect(jump.x).toBeGreaterThan(width / 2);
+      expect(jump.y).toBeGreaterThanOrEqual(fire.y + fire.height);
+      await expect(page.locator('#sprint')).toHaveCount(0);
       expect(fire.x, `${width}x${height}: fire stays right`).toBeGreaterThan(width / 2);
-      for (const selector of ['#fire', '.alive-panel', '.zone-panel']) {
+      for (const selector of ['#fire', '#jump', '.alive-panel', '.zone-panel']) {
         const other = (await page.locator(selector).boundingBox())!;
         const overlaps = ammo.x < other.x + other.width && ammo.x + ammo.width > other.x && ammo.y < other.y + other.height && ammo.y + ammo.height > other.y;
         expect(overlaps, `${width}x${height}: ammo overlaps ${selector}`).toBe(false);
@@ -131,7 +133,7 @@ test.describe('mobile landscape', () => {
     expect(await page.evaluate(() => ({ x: scrollX, y: scrollY, scale: visualViewport!.scale }))).toEqual({ x: 0, y: 0, scale: 1 });
   });
 
-  test('boost toggles near the joystick and increases actual movement speed', async ({ page, context }) => {
+  test('outer joystick drag increases actual movement speed and returns to walking', async ({ page, context }) => {
     await start(page, true);
     await isolateControls(page);
     const cdp = await context.newCDPSession(page);
@@ -140,10 +142,8 @@ test.describe('mobile landscape', () => {
     const walkingStart = await state(page);
     await expect.poll(async () => (await state(page)).elapsed - walkingStart.elapsed).toBeGreaterThan(0.3);
     const walkingEnd = await state(page);
-    await touch(cdp, 'touchEnd', []);
-    await page.locator('#sprint').tap();
-    await expect(page.locator('#sprint')).toHaveAttribute('aria-pressed', 'true');
-    await touch(cdp, 'touchStart', [{ id: 2, x: joy.x, y: joy.y - 44 }]);
+    await touch(cdp, 'touchMove', [{ id: 1, x: joy.x, y: joy.y - 70 }]);
+    await expect.poll(async () => (await state(page)).sprint).toBe(true);
     const runningStart = await state(page);
     await expect.poll(async () => (await state(page)).elapsed - runningStart.elapsed).toBeGreaterThan(0.3);
     const runningEnd = await state(page);
@@ -152,8 +152,21 @@ test.describe('mobile landscape', () => {
     const runSpeed = moved(runningStart, runningEnd) / (runningEnd.elapsed - runningStart.elapsed);
     expect(walkSpeed).toBeGreaterThan(5);
     expect(runSpeed / walkSpeed).toBeGreaterThan(1.4);
-    await page.locator('#sprint').tap();
-    await expect(page.locator('#sprint')).toHaveAttribute('aria-pressed', 'false');
+    expect((await state(page)).sprint).toBe(false);
+    await touch(cdp, 'touchStart', [{ id: 3, ...joy }]);
+    await touch(cdp, 'touchMove', [{ id: 3, x: joy.x + 70, y: joy.y }]);
+    await expect.poll(async () => (await state(page)).sprint).toBe(true);
+    await touch(cdp, 'touchMove', [{ id: 3, x: joy.x + 30, y: joy.y }]);
+    await expect.poll(async () => (await state(page)).sprint).toBe(false);
+    await touch(cdp, 'touchEnd', []);
+  });
+
+  test('jump button moves player vertically and lands', async ({ page }) => {
+    await start(page, true); await isolateControls(page);
+    await page.locator('#jump').tap();
+    const height = () => page.evaluate(() => (window as any).__SABAGE__.simulation.player.y);
+    await expect.poll(height).toBeGreaterThan(0.3);
+    await expect.poll(height).toBe(0);
   });
 
   test('storm death fixes rank, rematch resets twenty actors and title button returns home', async ({ page }) => {

@@ -119,10 +119,12 @@ export class GameRenderer {
     }
     const gun = new THREE.Mesh(this.gunGeometry, this.charcoal);
     gun.position.set(0.38, 1.65, -0.54);
+    gun.name = 'gun';
     group.add(gun);
     const shadow = new THREE.Mesh(this.shadowGeometry, this.shadowMaterial);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.025;
+    shadow.name = 'ground-shadow';
     group.add(shadow);
     this.scene.add(group);
     return group;
@@ -178,7 +180,7 @@ export class GameRenderer {
     return distance;
   }
 
-  render(sim: Simulation, yaw: number, pitch: number, dt: number): void {
+  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0): void {
     if (sim !== this.previousSimulation) {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
@@ -191,7 +193,11 @@ export class GameRenderer {
       let group = this.actors.get(actor.id);
       if (!group) { group = this.createActor(actor.isPlayer); this.actors.set(actor.id, group); }
       group.visible = actor.alive;
-      group.position.set(actor.x, 0, actor.z);
+      group.position.set(actor.x, actor.y, actor.z);
+      const shadow = group.getObjectByName('ground-shadow');
+      if (shadow) shadow.position.y = 0.025 - actor.y;
+      const gun = group.getObjectByName('gun');
+      if (gun) gun.position.z = -0.54 + (actor.isPlayer ? kick * 0.16 : 0);
       group.rotation.y = actor.yaw;
     }
     this.zoneMaterial.uniforms.radius.value = sim.safeRadius;
@@ -237,7 +243,7 @@ export class GameRenderer {
   updateCamera(sim: Simulation, yaw: number, pitch: number): void {
     const player = sim.player;
     this.direction.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    this.anchor.set(player.x, 2.05, player.z);
+    this.anchor.set(player.x, 2.05 + player.y, player.z);
     this.desired.copy(this.anchor).addScaledVector(this.direction, -5.8);
     this.desired.x += Math.cos(yaw) * 0.7;
     this.desired.z -= Math.sin(yaw) * 0.7;
