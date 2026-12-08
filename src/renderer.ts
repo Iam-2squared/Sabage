@@ -268,7 +268,7 @@ export class GameRenderer {
       for (const shot of sim.shots) {
         let tracer = this.tracers.find((item) => item.life <= 0);
         if (!tracer && this.tracers.length < 36) {
-          const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+          const geometry = new THREE.BufferGeometry().setFromPoints(Array.from({length:9},()=>new THREE.Vector3()));
           const material = new THREE.LineBasicMaterial({ color: 0xffd89b, transparent: true, opacity: 0.8, depthWrite: false });
           const line = new THREE.Line(geometry, material);
           this.scene.add(line);
@@ -278,8 +278,10 @@ export class GameRenderer {
         }
         if (tracer) {
           const position = tracer.line.geometry.getAttribute('position');
-          position.setXYZ(0, shot.from.x, shot.from.y, shot.from.z);
-          position.setXYZ(1, shot.to.x, shot.to.y, shot.to.z);
+          for(let i=0;i<=8;i++){
+            const t=i/8;
+            position.setXYZ(i,shot.from.x+(shot.to.x-shot.from.x)*t,shot.from.y+(shot.to.y-shot.from.y)*t+(shot.arcRise??0)*t*(1-t),shot.from.z+(shot.to.z-shot.from.z)*t);
+          }
           position.needsUpdate = true;
           tracer.line.geometry.computeBoundingSphere();
           tracer.life = 0.08;
