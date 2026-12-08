@@ -27,15 +27,17 @@ try {
   await expect(page.locator('#alive')).toHaveText('20');
   const viewportWidth = page.viewportSize().width;
   const joystickBounds = await page.locator('#joystick').boundingBox();
-  const boostBounds = await page.locator('#sprint').boundingBox();
+  const jumpBounds = await page.locator('#jump').boundingBox();
   const fireBounds = await page.locator('#fire').boundingBox();
   const lookBounds = await page.locator('#look-pad').boundingBox();
   expect(joystickBounds.x + joystickBounds.width, 'production joystick must stay in the left half').toBeLessThan(viewportWidth / 2);
-  expect(boostBounds.x + boostBounds.width, 'production boost must stay in the left half').toBeLessThan(viewportWidth / 2);
+  expect(jumpBounds.x).toBeGreaterThan(viewportWidth / 2);
+  expect(jumpBounds.y).toBeGreaterThanOrEqual(fireBounds.y + fireBounds.height);
+  await expect(page.locator('#sprint')).toHaveCount(0);
   expect(fireBounds.x, 'production fire must stay in the right half').toBeGreaterThan(viewportWidth / 2);
   expect(lookBounds.x, 'production look pad must begin at the right half').toBeCloseTo(viewportWidth / 2, 0);
   expect(lookBounds.width).toBeCloseTo(viewportWidth / 2, 0);
-  report.layout = 'passed: left movement/boost; right look/fire';
+  report.layout = 'passed: left movement; right look/fire/jump';
   const center = async (selector) => {
     const box = await page.locator(selector).boundingBox();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -49,14 +51,16 @@ try {
   await touch('touchMove', [{ id: 1, x: lookX + 30, y: 125 }, { id: 2, x: joy.x, y: joy.y - 44 }, { id: 3, ...fire }]);
   await expect.poll(async () => Number(await page.locator('#ammo').textContent()), { timeout: 15000 }).toBeLessThan(24);
   await page.screenshot({ path: `${output}/battle-multitouch.png` });
+  await touch('touchMove', [{ id: 1, x: lookX + 30, y: 125 }, { id: 2, x: joy.x, y: joy.y - 70 }, { id: 3, ...fire }]);
+  await expect(page.locator('#joystick')).toHaveClass(/is-sprinting/);
   await touch('touchEnd', []);
-  await page.locator('#sprint').tap();
-  await expect(page.locator('#sprint')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#joystick')).not.toHaveClass(/is-sprinting/);
+  await page.locator('#jump').tap();
   await page.locator('#reload').tap();
   await expect(page.locator('#reload-status')).toContainText('リロード');
   await expect(page.locator('#ammo')).toHaveText('24', { timeout: 15000 });
   report.multitouchAndReload = 'passed';
-  console.log('Public START, multitouch, BOOST and RELOAD passed; waiting for a natural match result.');
+  console.log('Public START, multitouch, radial sprint, JUMP and RELOAD passed; waiting for a natural match result.');
   // Leave the human in the real BOT match; actual combat/storm must produce a result.
   await expect(page.locator('#result-screen')).toBeVisible({ timeout: 180000 });
   report.result = await page.locator('#result-title').textContent();

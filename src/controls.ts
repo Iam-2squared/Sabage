@@ -10,7 +10,7 @@ export class Controls {
   private readonly stick: HTMLElement;
   private readonly lookPad: HTMLElement;
   private readonly fireButton: HTMLElement;
-  private readonly sprintButton: HTMLElement;
+  private readonly jumpButton: HTMLElement;
   private readonly reloadButton: HTMLElement;
   private movePointer: number | null = null;
   private lookPointer: number | null = null;
@@ -20,7 +20,8 @@ export class Controls {
   private lookY = 0;
   private joyX = 0;
   private joyY = 0;
-  private sprintToggle = false;
+  private joystickSprint = false;
+  private jumpPending = false;
   private reloadPending = false;
 
   constructor(private readonly root: HTMLElement) {
@@ -33,19 +34,19 @@ export class Controls {
     this.stick = required('stick');
     this.lookPad = required('look-pad');
     this.fireButton = required('fire');
-    this.sprintButton = required('sprint');
+    this.jumpButton = required('jump');
     this.reloadButton = required('reload');
     root.style.touchAction = 'none';
     root.style.userSelect = 'none';
-    for (const element of [this.joystick, this.lookPad, this.fireButton, this.sprintButton, this.reloadButton]) {
+    for (const element of [this.joystick, this.lookPad, this.fireButton, this.jumpButton, this.reloadButton]) {
       element.style.touchAction = 'none';
     }
     this.listen(this.joystick, 'pointerdown', this.onMoveDown);
     this.listen(this.lookPad, 'pointerdown', this.onLookDown);
     this.listen(this.fireButton, 'pointerdown', this.onFireDown);
-    this.listen(this.sprintButton, 'pointerdown', this.onSprintDown);
+    this.listen(this.jumpButton, 'pointerdown', this.onJumpDown);
     this.listen(this.reloadButton, 'pointerdown', this.onReloadDown);
-    this.listen(this.sprintButton, 'click', this.onSprintClick);
+    this.listen(this.jumpButton, 'click', this.onJumpClick);
     this.listen(this.reloadButton, 'click', this.onReloadClick);
     this.listen(root, 'pointerdown', this.onRootDown);
     this.listen(window, 'pointermove', this.onPointerMove, { passive: false });
@@ -85,7 +86,13 @@ export class Controls {
   }
 
   get sprint(): boolean {
-    return this.enabled && (this.sprintToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+    return this.enabled && (this.joystickSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+  }
+
+  consumeJump(): boolean {
+    const pending = this.jumpPending;
+    this.jumpPending = false;
+    return pending;
   }
 
   consumeReload(): boolean {
@@ -139,6 +146,8 @@ export class Controls {
     const x = (event.clientX - bounds.left - bounds.width / 2) / radius;
     const y = (event.clientY - bounds.top - bounds.height / 2) / radius;
     const length = Math.hypot(x, y);
+    this.joystickSprint = length >= (this.joystickSprint ? 1.04 : 1.18);
+    this.updateButtons();
     // A small dead zone prevents drifting while resting a finger at the center.
     const strength = Math.max(0, Math.min(1, (length - 0.10) / 0.90));
     this.joyX = length > 0 ? x / length * strength : 0;
@@ -164,7 +173,7 @@ export class Controls {
   private onRootDown = (event: PointerEvent): void => {
     if (!this.enabled || event.pointerType !== 'mouse' || event.button !== 0) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('button, #joystick, #sprint, #reload, #fire')) return;
+    if (target instanceof Element && target.closest('button, #joystick, #jump, #reload, #fire')) return;
     event.preventDefault();
     this.beginMouse(event);
   };
@@ -193,11 +202,11 @@ export class Controls {
     this.updateButtons();
   };
 
-  private onSprintDown = (event: PointerEvent): void => {
+  private onJumpDown = (event: PointerEvent): void => {
     if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
-    this.sprintToggle = !this.sprintToggle;
+    this.jumpPending = true;
     this.updateButtons();
   };
 
@@ -208,9 +217,9 @@ export class Controls {
     this.reloadPending = true;
   };
 
-  private onSprintClick = (event: MouseEvent): void => {
+  private onJumpClick = (event: MouseEvent): void => {
     if (this.enabled && event.detail === 0) {
-      this.sprintToggle = !this.sprintToggle;
+      this.jumpPending = true;
       this.updateButtons();
     }
   };
@@ -257,6 +266,7 @@ export class Controls {
       this.movePointer = null;
       this.joyX = 0;
       this.joyY = 0;
+      this.joystickSprint = false;
       this.stick.style.transform = 'translate(0px, 0px)';
     }
     if (pointerId === this.lookPointer) this.lookPointer = null;
@@ -267,9 +277,10 @@ export class Controls {
 
   private onKeyDown = (event: KeyboardEvent): void => {
     if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyR'].includes(event.code)) return;
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyR', 'Space'].includes(event.code)) return;
     event.preventDefault();
     this.keys.add(event.code);
+    if (event.code === 'Space' && !event.repeat) this.jumpPending = true;
     if (event.code === 'KeyR' && !event.repeat) this.reloadPending = true;
     this.updateButtons();
   };
@@ -298,15 +309,15 @@ export class Controls {
     this.mouseFirePointer = null;
     this.joyX = 0;
     this.joyY = 0;
-    this.sprintToggle = false;
+    this.joystickSprint = false;
+    this.jumpPending = false;
     this.reloadPending = false;
     this.stick.style.transform = 'translate(0px, 0px)';
     this.updateButtons();
   };
 
   private updateButtons(): void {
-    this.sprintButton.setAttribute('aria-pressed', String(this.sprint));
-    this.sprintButton.classList.toggle('active', this.sprint);
+    this.joystick.classList.toggle('is-sprinting', this.sprint);
     this.fireButton.classList.toggle('active', this.firing);
   }
 }

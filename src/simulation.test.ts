@@ -148,3 +148,17 @@ describe('weapons and match lifecycle', () => {
     expect(sim.result).toEqual({ won: false, rank: 2 });
   });
 });
+
+describe('jump', () => {
+  it('raises the actual hit regions, rejects air jumps and lands', () => {
+    const sim = duel(); sim.actors[1].alive = false;
+    sim.update(0.1, { ...IDLE_INPUT, jump: true });
+    expect(sim.player.y).toBeGreaterThan(0.4);
+    const vy = sim.player.vy;
+    sim.update(0.1, { ...IDLE_INPUT, jump: true });
+    expect(sim.player.vy).toBeLessThan(vy);
+    const head = sim.trace({ x: 0, y: 2.38 + sim.player.y, z: 10 }, direction(0), 1);
+    expect(head.actor?.id).toBe(0); expect(head.headshot).toBe(true);
+    sim.update(1); expect(sim.player.y).toBe(0); expect(sim.player.vy).toBe(0);
+  });
+});

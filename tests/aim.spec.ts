@@ -114,9 +114,10 @@ test.describe('renderer gameplay integration', () => {
       sim.obstacles = [{ x: 0, z: -3, width: 6, depth: 1, height: 3 }];
       controls.yaw = 0;
     });
-    await page.locator('#sprint').tap();
     const cdp = await context.newCDPSession(page);
-    await press(cdp, page, '#joystick', 44);
+    await press(cdp, page, '#joystick', 0);
+    const box = (await page.locator('#joystick').boundingBox())!;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 - 70 }] });
     const initialTime = await page.evaluate(() => (window as any).__SABAGE__.simulation.elapsed);
     await expect.poll(() => page.evaluate((initial) => (window as any).__SABAGE__.simulation.elapsed - initial, initialTime)).toBeGreaterThan(0.7);
     const position = await page.evaluate(() => {
