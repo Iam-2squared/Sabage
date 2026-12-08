@@ -1,4 +1,4 @@
-import type {Actor,Crystal,Shot,PlayerInput} from './simulation';
+import { ARENA_MAP_VERSION, type Actor, type Crystal, type Shot, type PlayerInput } from './simulation';
 type Member={name:string};
 export type RankingEntry={rank:number;name:string;kills:number;self:boolean};
 type Snapshot={ranking:RankingEntry[];seq:number;self:number;actors:Actor[];crystals:Crystal[];shots:Shot[];elapsed:number};
@@ -16,7 +16,7 @@ export class OnlineClient{
   connect():Promise<void>{
     this.close();this.snapshot=null;
     return new Promise((resolve,reject)=>{
-      const url=new URL('/api/arena',location.href);url.protocol=url.protocol==='https:'?'wss:':'ws:';
+      const url=new URL('/api/arena?map='+ARENA_MAP_VERSION,location.href);url.protocol=url.protocol==='https:'?'wss:':'ws:';
       const ws=new WebSocket(url);this.ws=ws;
       let ready=false;
       const timer=setTimeout(()=>{if(!ready){this.close();reject(new Error('timeout'));}},10000);

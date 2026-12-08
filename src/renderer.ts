@@ -140,23 +140,26 @@ export class GameRenderer {
         child.geometry.dispose();
         const materials = Array.isArray(child.material) ? child.material : [child.material];
         for (const material of materials) material.dispose();
+        if (child instanceof THREE.InstancedMesh) child.dispose();
       }
       this.scenery.remove(child);
     }
+    // Two instanced draws for the full field, instead of two draws per obstacle.
     const colors = [0x5d8186, 0x708b8b, 0x476d78];
-    sim.obstacles.forEach((obstacle, index) => {
-      const geometry = new THREE.BoxGeometry(obstacle.width, obstacle.height, obstacle.depth);
-      const material = new THREE.MeshLambertMaterial({ color: colors[index % colors.length] });
-      const box = new THREE.Mesh(geometry, material);
-      box.position.set(obstacle.x, obstacle.height / 2, obstacle.z);
-      this.scenery.add(box);
-      // A snow cap is another box, with no textures, shadows, or costly effects.
-      const capGeometry = new THREE.BoxGeometry(obstacle.width + 0.06, 0.12, obstacle.depth + 0.06);
-      const capMaterial = new THREE.MeshLambertMaterial({ color: 0xe6f3ed });
-      const cap = new THREE.Mesh(capGeometry, capMaterial);
-      cap.position.set(obstacle.x, obstacle.height + 0.045, obstacle.z);
-      this.scenery.add(cap);
+    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),sim.obstacles.length);
+    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed}),sim.obstacles.length);
+    const pose = new THREE.Object3D();
+    sim.obstacles.forEach((o,i)=>{
+      pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
+      boxes.setMatrixAt(i,pose.matrix);
+      const color = o.height>=4.4 ? 0x3d6473 : o.height<=1.1 ? 0x87a6a4 : colors[i%colors.length];
+      boxes.setColorAt(i,new THREE.Color(color));
+      pose.position.set(o.x,o.height+0.045,o.z);pose.scale.set(o.width+0.06,0.12,o.depth+0.06);pose.updateMatrix();
+      caps.setMatrixAt(i,pose.matrix);
     });
+    boxes.instanceMatrix.needsUpdate=true;caps.instanceMatrix.needsUpdate=true;
+    boxes.computeBoundingSphere();caps.computeBoundingSphere();
+    this.scenery.add(boxes,caps);
   }
 
   /** Return how far the camera can travel from its anchor before crossing a solid box. */
@@ -313,6 +316,7 @@ export class GameRenderer {
         child.geometry.dispose();
         const materials = Array.isArray(child.material) ? child.material : [child.material];
         materials.forEach((material) => material.dispose());
+        if (child instanceof THREE.InstancedMesh) child.dispose();
       }
     }
     this.renderer.dispose();
