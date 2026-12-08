@@ -258,9 +258,18 @@ test.describe('mobile landscape', () => {
 test.describe('desktop support', () => {
   test.use({ viewport: { width: 1280, height: 720 }, hasTouch: false, isMobile: false });
 
-  test('WASD moves camera-relatively, Shift boosts, mouse drag aims/fires and Q toggles scope', async ({ page }) => {
+  test('desktop WASD, Shift, Space, free mouse look, left fire and right scope', async ({ page }) => {
+    // Exercise the fallback without requiring pointer lock support in headless Chromium.
+    await page.addInitScript(() => {
+      HTMLElement.prototype.requestPointerLock = () => Promise.reject(new Error('Test unlocked mouse look'));
+    });
     await start(page);
     await isolateControls(page);
+    for (const [key,x,y] of [['w',0,1],['a',-1,0],['s',0,-1],['d',1,0]] as const) {
+      await page.keyboard.down(key);
+      expect(await state(page)).toMatchObject({moveX:x,moveY:y});
+      await page.keyboard.up(key);
+    }
     const before = await state(page);
     await page.keyboard.down('w');
     await expect.poll(async () => (await state(page)).z).toBeLessThan(before.z - 0.5);
@@ -268,28 +277,27 @@ test.describe('desktop support', () => {
     expect((await state(page)).sprint).toBe(true);
     await page.keyboard.up('Shift');
     await page.keyboard.up('w');
-    expect(await state(page)).toMatchObject({ moveX: 0, moveY: 0, sprint: false });
-    // Exercise drag aiming as the browser-independent fallback to pointer lock.
-    await page.evaluate(() => {
-      const root = document.querySelector('#app')! as HTMLElement;
-      root.requestPointerLock = () => Promise.reject(new Error('Exercise drag fallback'));
-    });
-    await page.mouse.move(750, 160);
-    await page.mouse.down();
-    await page.mouse.move(840, 135, { steps: 3 });
-    await expect.poll(async () => {
-      const now = await state(page);
-      return now.yaw < -0.2 && now.pitch > 0 && now.firing && now.shots > 0;
-    }).toBe(true);
-    await page.mouse.up();
-    expect((await state(page)).firing).toBe(false);
-    await page.keyboard.press('q');
+    expect(await state(page)).toMatchObject({ moveX:0,moveY:0,sprint:false });
+    await page.keyboard.press('Space');
+    await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.simulation.player.y)).toBeGreaterThan(0.3);
+    await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.simulation.player.y)).toBe(0);
+    await page.mouse.move(750,160);
+    await page.mouse.move(840,135,{steps:3});
+    await expect.poll(async()=>{const now=await state(page);return now.yaw < -0.2 && now.pitch > 0 && !now.firing && now.shots===0;}).toBe(true);
+    await page.mouse.down({button:'left'});
+    await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(0);
+    // Scope while left fire is held: mouse button chording must not cancel shooting.
+    await page.mouse.down({button:'right'});
+    await page.mouse.up({button:'right'});
     await expect(page.locator('#scope-mask')).toBeVisible();
-    await page.keyboard.press('q');
+    expect((await state(page)).firing).toBe(true);
+    await page.mouse.up({button:'left'});
+    expect((await state(page)).firing).toBe(false);
+    await page.mouse.click(840,135,{button:'right'});
     await expect(page.locator('#scope-mask')).toBeHidden();
     await page.keyboard.down('d');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-    expect(await state(page)).toMatchObject({ moveX: 0, moveY: 0, firing: false });
+    expect(await state(page)).toMatchObject({moveX:0,moveY:0,firing:false});
     await page.keyboard.up('d');
   });
 });

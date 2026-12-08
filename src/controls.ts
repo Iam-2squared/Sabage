@@ -15,7 +15,8 @@ export class Controls {
   private movePointer: number | null = null;
   private lookPointer: number | null = null;
   private firePointer: number | null = null;
-  private mouseFirePointer: number | null = null;
+  private mouseFiring = false;
+  private mousePosition: {x:number;y:number} | null = null;
   private lookX = 0;
   private lookY = 0;
   private joyX = 0;
@@ -49,7 +50,10 @@ export class Controls {
     this.listen(this.scopeButton, 'pointerdown', this.onScopeDown);
     this.listen(this.jumpButton, 'click', this.onJumpClick);
     this.listen(this.scopeButton, 'click', this.onScopeClick);
-    this.listen(root, 'pointerdown', this.onRootDown);
+    this.listen(root, 'mousedown', this.onMouseDown);
+    this.listen(window, 'mouseup', this.onMouseUp);
+    this.listen(root, 'mousemove', this.onMouseMove);
+    this.listen(root, 'mouseleave', () => { this.mousePosition = null; });
     this.listen(window, 'pointermove', this.onPointerMove, { passive: false });
     this.listen(window, 'pointerup', this.onPointerUp);
     this.listen(window, 'pointercancel', this.onPointerCancel);
@@ -83,7 +87,7 @@ export class Controls {
   }
 
   get firing(): boolean {
-    return this.enabled && (this.firePointer !== null || this.mouseFirePointer !== null);
+    return this.enabled && (this.firePointer !== null || this.mouseFiring);
   }
 
   get sprint(): boolean {
@@ -100,7 +104,21 @@ export class Controls {
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     this.clearInput();
-    if (!enabled && document.pointerLockElement === this.root) document.exitPointerLock();
+    if (!enabled) this.releaseMouseLock();
+  }
+
+  /** Request from a genuine desktop click; unlocked look remains usable if denied. */
+  requestMouseLock(): void {
+    if (!document.pointerLockElement && this.root.requestPointerLock) {
+      try {
+        const request = this.root.requestPointerLock() as Promise<void> | undefined;
+        request?.catch(() => {});
+      } catch { /* Embedded browsers can deny pointer lock. */ }
+    }
+  }
+
+  releaseMouseLock(): void {
+    if (document.pointerLockElement === this.root) document.exitPointerLock();
   }
 
   reset(): void {
@@ -128,7 +146,7 @@ export class Controls {
   };
 
   private onMoveDown = (event: PointerEvent): void => {
-    if (!this.enabled || this.movePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (!this.enabled || this.movePointer !== null || event.pointerType === 'mouse') return;
     event.preventDefault();
     event.stopPropagation();
     this.movePointer = event.pointerId;
@@ -152,13 +170,9 @@ export class Controls {
   }
 
   private onLookDown = (event: PointerEvent): void => {
-    if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (!this.enabled || event.pointerType === 'mouse') return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.pointerType === 'mouse') {
-      this.beginMouse(event);
-      return;
-    }
     if (this.lookPointer !== null) return;
     this.lookPointer = event.pointerId;
     this.lookX = event.clientX;
@@ -166,31 +180,35 @@ export class Controls {
     this.capture(this.lookPad, event.pointerId);
   };
 
-  private onRootDown = (event: PointerEvent): void => {
-    if (!this.enabled || event.pointerType !== 'mouse' || event.button !== 0) return;
+  private onMouseDown = (event: MouseEvent): void => {
+    if (!this.enabled || (event.button !== 0 && event.button !== 2)) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('button, #joystick, #jump, #scope, #fire')) return;
+    // Keep EXIT and other non-game buttons clickable when the cursor is unlocked.
+    if (target instanceof Element && target.closest('button:not(#fire):not(#jump):not(#scope)')) return;
     event.preventDefault();
-    this.beginMouse(event);
+    this.requestMouseLock();
+    if (event.button === 0) this.mouseFiring = true;
+    else this.scopeToggle = !this.scopeToggle;
+    this.updateButtons();
   };
 
-  private beginMouse(event: PointerEvent): void {
-    this.mouseFirePointer = event.pointerId;
-    this.lookPointer = event.pointerId;
-    this.lookX = event.clientX;
-    this.lookY = event.clientY;
-    this.capture(this.root, event.pointerId);
-    // Pointer lock offers standard desktop aiming. Drag aiming stays functional if denied.
-    if (!document.pointerLockElement && this.root.requestPointerLock) {
-      try {
-        const request = this.root.requestPointerLock() as Promise<void> | undefined;
-        request?.catch(() => {});
-      } catch { /* Some mobile and embedded browsers do not support pointer lock. */ }
+  private onMouseUp = (event: MouseEvent): void => {
+    if (event.button === 0) { this.mouseFiring = false; this.updateButtons(); }
+  };
+
+  private onMouseMove = (event: MouseEvent): void => {
+    if (!this.enabled) return;
+    if (document.pointerLockElement === this.root) {
+      this.rotate(event.movementX, event.movementY, 0.0026);
+      return;
     }
-  }
+    const previous = this.mousePosition;
+    this.mousePosition = {x:event.clientX,y:event.clientY};
+    if (previous) this.rotate(event.clientX - previous.x, event.clientY - previous.y, 0.003);
+  };
 
   private onFireDown = (event: PointerEvent): void => {
-    if (!this.enabled || this.firePointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (!this.enabled || this.firePointer !== null || event.pointerType === 'mouse') return;
     event.preventDefault();
     event.stopPropagation();
     this.firePointer = event.pointerId;
@@ -199,7 +217,7 @@ export class Controls {
   };
 
   private onJumpDown = (event: PointerEvent): void => {
-    if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (!this.enabled || event.pointerType === 'mouse') return;
     event.preventDefault();
     event.stopPropagation();
     this.jumpPending = true;
@@ -207,7 +225,7 @@ export class Controls {
   };
 
   private onScopeDown = (event: PointerEvent): void => {
-    if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (!this.enabled || event.pointerType === 'mouse') return;
     event.preventDefault();
     event.stopPropagation();
     this.scopeToggle = !this.scopeToggle;
@@ -232,11 +250,9 @@ export class Controls {
       this.updateJoystick(event);
       return;
     }
-    if (event.pointerType === 'mouse' && document.pointerLockElement === this.root) {
-      this.rotate(event.movementX, event.movementY, 0.0026);
-    } else if (event.pointerId === this.lookPointer) {
+    if (event.pointerId === this.lookPointer) {
       if (event.cancelable) event.preventDefault();
-      const sensitivity = event.pointerType === 'mouse' ? 0.003 : 0.005;
+      const sensitivity = 0.005;
       this.rotate(event.clientX - this.lookX, event.clientY - this.lookY, sensitivity);
       this.lookX = event.clientX;
       this.lookY = event.clientY;
@@ -269,17 +285,15 @@ export class Controls {
     }
     if (pointerId === this.lookPointer) this.lookPointer = null;
     if (pointerId === this.firePointer) this.firePointer = null;
-    if (pointerId === this.mouseFirePointer) this.mouseFirePointer = null;
     this.updateButtons();
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
     if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'Space'].includes(event.code)) return;
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(event.code)) return;
     event.preventDefault();
     this.keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) this.jumpPending = true;
-    if (event.code === 'KeyQ' && !event.repeat) this.scopeToggle = !this.scopeToggle;
     this.updateButtons();
   };
 
@@ -293,10 +307,8 @@ export class Controls {
   };
 
   private onPointerLockChange = (): void => {
-    if (document.pointerLockElement !== this.root) {
-      this.mouseFirePointer = null;
-      this.lookPointer = null;
-    }
+    this.mousePosition = null;
+    if (document.pointerLockElement !== this.root) this.clearInput();
   };
 
   private clearInput = (): void => {
@@ -304,7 +316,8 @@ export class Controls {
     this.movePointer = null;
     this.lookPointer = null;
     this.firePointer = null;
-    this.mouseFirePointer = null;
+    this.mouseFiring = false;
+    this.mousePosition = null;
     this.joyX = 0;
     this.joyY = 0;
     this.joystickSprint = false;
