@@ -97,6 +97,7 @@ function boot() {
         audio.play('damage');
       }
     }
+    if (now - lastDamageEffect > 260) document.querySelector('.health-panel')?.classList.remove('damage-shake');
     oldHp = player.hp;
     if (now > hitUntil) element('hit').textContent = '';
     element('damage-vignette').style.opacity = String(now < damageUntil ? 0.9 : outside ? 0.35 : 0);
