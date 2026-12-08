@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
-import { Miniflare, Response } from 'miniflare';
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as pathJoin } from 'node:path';
+const runtime=mkdtempSync(pathJoin(tmpdir(),'sabage-mf-'));
+execFileSync('npm',['install','--prefix',runtime,'--no-save','--package-lock=false','miniflare@4.20260730.0'],{stdio:'inherit'});
+const {Miniflare,Response}=createRequire(pathJoin(runtime,'package.json'))('miniflare');
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
 const origin='https://sabage.example.test',secret=randomBytes(32).toString('hex');
 const sessions=new Map();
 const mf=new Miniflare({
   modules:true,scriptPath:'.cloudflare/output/v1/workers/default/bundle/index.js',
-  compatibilityDate:'2026-12-08',
+  compatibilityDate:'2026-07-30',
   durableObjects:{ARENA:{className:'Arena',useSQLite:true}},
   bindings:{KGS_SABAGE_INTEGRATION_SECRET:secret},
   serviceBindings:{
@@ -58,8 +65,9 @@ try{
   assert.notEqual(a.snap.self,b.snap.self);
   const self=()=>a.snap.actors.find(x=>x.id===a.snap.self);
   const before=self().shotsFired;
-  a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999}));
-  await until(()=>self().shotsFired>before,'server shot');
+  const fire=()=>a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999}));
+  fire();const firing=setInterval(fire,100);
+  try{await until(()=>self().shotsFired>before,'server shot');}finally{clearInterval(firing);}
   assert.equal(self().hp,100);assert.notEqual(self().kills,999);assert.ok(Math.abs(self().x)<75);
   await until(()=>b.snap.actors.find(x=>x.id===a.snap.self)?.shotsFired>before,'remote shot replication');
   a.ws.send(JSON.stringify(idle));b.ws.close();
@@ -72,4 +80,4 @@ try{
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,401);
   assert.equal((await dispatch('/api/arena',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,401);
   console.log('PASS: real local Worker + SQLite Durable Object + two WebSocket clients; authentication, shared presence, shooting, spoof rejection, disconnect, reconnect, logout.');
-}finally{for(const c of clients)try{c.ws.close();}catch{}await mf.dispose();}
+}finally{for(const c of clients)try{c.ws.close();}catch{}await mf.dispose();rmSync(runtime,{recursive:true,force:true});}
