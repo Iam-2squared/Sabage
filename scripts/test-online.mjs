@@ -30,7 +30,7 @@ export default {async fetch(req,env){
 const mf=new Miniflare({workers:[
   {name:'sabage',modules:true,scriptPath:'.cloudflare/output/v1/workers/default/bundle/index.js',
   compatibilityDate:'2026-07-30',durableObjects:{ARENA:{className:'Arena',useSQLite:true}},
-  bindings:{KGS_SABAGE_INTEGRATION_SECRET:secret},
+  bindings:{KGS_SABAGE_INTEGRATION_SECRET:secret,SABAGE_SYNTHETIC_TEST:'1'},
   serviceBindings:{ASSETS:'kgs-mock',KGS_IDENTITY:'kgs-mock'}},
   {name:'kgs-mock',modules:true,script:mockCode,compatibilityDate:'2026-07-30',bindings:{SECRET:secret}}
 ]});
