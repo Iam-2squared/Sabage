@@ -2,6 +2,7 @@ import {DurableObject} from 'cloudflare:workers';
 import {Simulation,IDLE_INPUT,type Actor,type PlayerInput} from '../src/simulation';
 type Input=PlayerInput&{scoped?:boolean};
 type Member={id:string;name:string};
+type RankRow={member:string;name:string;kills:number};
 type Peer={ws:WebSocket;actor:Actor;member:Member;token:string;expires:number;last:number;lastMessage:number;verifyAt:number;input:Input};
 type Env={ARENA:DurableObjectNamespace;ASSETS:Fetcher;KGS_IDENTITY:Fetcher;KGS_SABAGE_INTEGRATION_SECRET:string};
 const KGS='https://kgs01.yosuke-gw.workers.dev/api/integrations/sabage/';
@@ -59,7 +60,10 @@ export class Arena extends DurableObject<Env>{
   private peers=new Map<string,Peer>();
   private timer:ReturnType<typeof setInterval>|null=null;
   private lastTick=Date.now();private seq=0;
-  constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');}
+  private leaders:RankRow[]=[];
+  private refreshRanking(){this.leaders=this.ctx.storage.sql.exec<RankRow>('SELECT t.member,n.name,t.kills FROM totals t JOIN player_names n ON t.member=n.member ORDER BY t.kills DESC,t.member ASC LIMIT 5').toArray();}
+  private saveName(member:Member){this.ctx.storage.sql.exec('INSERT INTO player_names(member,name) VALUES(?,?) ON CONFLICT(member) DO UPDATE SET name=excluded.name',member.id,member.name);this.refreshRanking();}
+  constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS player_names (member TEXT PRIMARY KEY,name TEXT NOT NULL)');this.refreshRanking();}
   async fetch(req:Request):Promise<Response>{
     if(new URL(req.url).pathname!=='/connect'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({error:'not found'},404);
     const member={id:req.headers.get('x-member-id')??'',name:decodeURIComponent(req.headers.get('x-member-name')??'')};
@@ -68,6 +72,8 @@ export class Arena extends DurableObject<Env>{
     const old=this.peers.get(member.id);if(old)this.remove(old,4001);
     if(this.peers.size>=20)return json({error:'arena full'},503);
     const rows=this.ctx.storage.sql.exec<{kills:number}>('SELECT kills FROM totals WHERE member=?',member.id).toArray();
+    this.ctx.storage.sql.exec('INSERT OR IGNORE INTO totals(member,kills) VALUES(?,0)',member.id);
+    this.saveName(member);
     const actor=this.sim.joinOnline(rows[0]?.kills??0);
     const pair=new WebSocketPair(),client=pair[0],ws=pair[1];ws.accept();
     const now=Date.now(),peer:Peer={ws,actor,member,token:t,expires,last:now,lastMessage:0,verifyAt:now+120000,input:{...IDLE_INPUT}};
@@ -84,9 +90,9 @@ export class Arena extends DurableObject<Env>{
     return new Response(null,{status:101,webSocket:client} as ResponseInit);
   }
   private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size&&this.timer){clearInterval(this.timer);this.timer=null;}}
-  private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');p.member=r.member;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
+  private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');if(p.member.name!==r.member.name)this.saveName(r.member);p.member=r.member;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
   private broadcast(p:Peer,shots:unknown[]){
-    try{p.ws.send(JSON.stringify({type:'snapshot',seq:this.seq,self:p.actor.id,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,shots}));}catch{this.remove(p);}
+    try{p.ws.send(JSON.stringify({type:'snapshot',seq:this.seq,self:p.actor.id,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,ranking:this.leaders.map((r,i)=>({rank:i+1,name:r.name,kills:r.kills,self:r.member===p.member.id})),shots}));}catch{this.remove(p);}
   }
   private tick(){
     const now=Date.now(),dt=Math.min(0.1,(now-this.lastTick)/1000);this.lastTick=now;if(dt<=0)return;
@@ -98,12 +104,14 @@ export class Arena extends DurableObject<Env>{
     }
     if(!this.peers.size)return;
     this.sim.stepOnline(dt,inputs);this.seq++;
+    let changed=false;
     for(const p of this.peers.values()){
       p.input.jump=false;
       if(p.actor.kills!==(previous.get(p.actor.id)??p.actor.kills)){
-        this.ctx.storage.sql.exec('INSERT INTO totals(member,kills) VALUES(?,?) ON CONFLICT(member) DO UPDATE SET kills=excluded.kills',p.member.id,p.actor.kills);
+        this.ctx.storage.sql.exec('INSERT INTO totals(member,kills) VALUES(?,?) ON CONFLICT(member) DO UPDATE SET kills=excluded.kills',p.member.id,p.actor.kills);changed=true;
       }
-      this.broadcast(p,this.sim.shots);
     }
+    if(changed)this.refreshRanking();
+    for(const p of this.peers.values())this.broadcast(p,this.sim.shots);
   }
 }
