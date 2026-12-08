@@ -11,7 +11,7 @@ export class Controls {
   private readonly lookPad: HTMLElement;
   private readonly fireButton: HTMLElement;
   private readonly jumpButton: HTMLElement;
-  private readonly reloadButton: HTMLElement;
+  private readonly scopeButton: HTMLElement;
   private movePointer: number | null = null;
   private lookPointer: number | null = null;
   private firePointer: number | null = null;
@@ -22,7 +22,8 @@ export class Controls {
   private joyY = 0;
   private joystickSprint = false;
   private jumpPending = false;
-  private reloadPending = false;
+  private scopeToggle = false;
+  get scoped(): boolean { return this.enabled && this.scopeToggle; }
 
   constructor(private readonly root: HTMLElement) {
     const required = (id: string): HTMLElement => {
@@ -35,19 +36,19 @@ export class Controls {
     this.lookPad = required('look-pad');
     this.fireButton = required('fire');
     this.jumpButton = required('jump');
-    this.reloadButton = required('reload');
+    this.scopeButton = required('scope');
     root.style.touchAction = 'none';
     root.style.userSelect = 'none';
-    for (const element of [this.joystick, this.lookPad, this.fireButton, this.jumpButton, this.reloadButton]) {
+    for (const element of [this.joystick, this.lookPad, this.fireButton, this.jumpButton, this.scopeButton]) {
       element.style.touchAction = 'none';
     }
     this.listen(this.joystick, 'pointerdown', this.onMoveDown);
     this.listen(this.lookPad, 'pointerdown', this.onLookDown);
     this.listen(this.fireButton, 'pointerdown', this.onFireDown);
     this.listen(this.jumpButton, 'pointerdown', this.onJumpDown);
-    this.listen(this.reloadButton, 'pointerdown', this.onReloadDown);
+    this.listen(this.scopeButton, 'pointerdown', this.onScopeDown);
     this.listen(this.jumpButton, 'click', this.onJumpClick);
-    this.listen(this.reloadButton, 'click', this.onReloadClick);
+    this.listen(this.scopeButton, 'click', this.onScopeClick);
     this.listen(root, 'pointerdown', this.onRootDown);
     this.listen(window, 'pointermove', this.onPointerMove, { passive: false });
     this.listen(window, 'pointerup', this.onPointerUp);
@@ -95,11 +96,6 @@ export class Controls {
     return pending;
   }
 
-  consumeReload(): boolean {
-    const pending = this.reloadPending;
-    this.reloadPending = false;
-    return pending;
-  }
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
@@ -173,7 +169,7 @@ export class Controls {
   private onRootDown = (event: PointerEvent): void => {
     if (!this.enabled || event.pointerType !== 'mouse' || event.button !== 0) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('button, #joystick, #jump, #reload, #fire')) return;
+    if (target instanceof Element && target.closest('button, #joystick, #jump, #scope, #fire')) return;
     event.preventDefault();
     this.beginMouse(event);
   };
@@ -210,11 +206,12 @@ export class Controls {
     this.updateButtons();
   };
 
-  private onReloadDown = (event: PointerEvent): void => {
+  private onScopeDown = (event: PointerEvent): void => {
     if (!this.enabled || (event.pointerType === 'mouse' && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
-    this.reloadPending = true;
+    this.scopeToggle = !this.scopeToggle;
+    this.updateButtons();
   };
 
   private onJumpClick = (event: MouseEvent): void => {
@@ -224,8 +221,8 @@ export class Controls {
     }
   };
 
-  private onReloadClick = (event: MouseEvent): void => {
-    if (this.enabled && event.detail === 0) this.reloadPending = true;
+  private onScopeClick = (event: MouseEvent): void => {
+    if (this.enabled && event.detail === 0) { this.scopeToggle = !this.scopeToggle; this.updateButtons(); }
   };
 
   private onPointerMove = (event: PointerEvent): void => {
@@ -247,6 +244,7 @@ export class Controls {
   };
 
   private rotate(dx: number, dy: number, sensitivity: number): void {
+    if (this.scoped) sensitivity *= 0.42;
     this.yaw -= dx * sensitivity;
     this.pitch = Math.max(-0.85, Math.min(0.95, this.pitch - dy * sensitivity));
     // Keep precision stable during long matches without a visible orientation jump.
@@ -277,11 +275,11 @@ export class Controls {
 
   private onKeyDown = (event: KeyboardEvent): void => {
     if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyR', 'Space'].includes(event.code)) return;
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'Space'].includes(event.code)) return;
     event.preventDefault();
     this.keys.add(event.code);
     if (event.code === 'Space' && !event.repeat) this.jumpPending = true;
-    if (event.code === 'KeyR' && !event.repeat) this.reloadPending = true;
+    if (event.code === 'KeyQ' && !event.repeat) this.scopeToggle = !this.scopeToggle;
     this.updateButtons();
   };
 
@@ -311,7 +309,7 @@ export class Controls {
     this.joyY = 0;
     this.joystickSprint = false;
     this.jumpPending = false;
-    this.reloadPending = false;
+    this.scopeToggle = false;
     this.stick.style.transform = 'translate(0px, 0px)';
     this.updateButtons();
   };
@@ -319,5 +317,7 @@ export class Controls {
   private updateButtons(): void {
     this.joystick.classList.toggle('is-sprinting', this.sprint);
     this.fireButton.classList.toggle('active', this.firing);
+    this.scopeButton.classList.toggle('is-active', this.scoped);
+    this.scopeButton.setAttribute('aria-pressed', String(this.scoped));
   }
 }

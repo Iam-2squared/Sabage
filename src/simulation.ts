@@ -4,12 +4,12 @@ export interface Obstacle { x: number; z: number; width: number; depth: number; 
 export interface Crystal { id: number; x: number; z: number }
 export interface Actor {
   id: number; isPlayer: boolean; x: number; z: number; yaw: number; y: number; vy: number;
-  hp: number; shield: number; ammo: number; reloadRemaining: number; alive: boolean; kills: number;
+  hp: number; shield: number; shotsFired: number; alive: boolean; kills: number;
 }
 export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
-  shoot: boolean; sprint: boolean; reload: boolean; jump?: boolean;
+  shoot: boolean; sprint: boolean; jump?: boolean;
   /** Optional camera centre ray. The muzzle still checks cover independently. */
   aimOrigin?: Vec3; aimDirection?: Vec3;
 }
@@ -24,8 +24,6 @@ export const CRYSTAL_VALUE = 10;
 export const CRYSTAL_INTERVAL = 10;
 export const MAX_CRYSTALS = 90;
 export const RECOIL_DISTANCE = 0.24;
-export const MAGAZINE = 24;
-export const RELOAD_SECONDS = 1.7;
 export const BODY_DAMAGE = 26;
 export const HEAD_DAMAGE = 52;
 export const WALK_SPEED = 5.6;
@@ -34,7 +32,7 @@ export const MAP_HALF_SIZE = 74;
 export const INITIAL_RADIUS = 64;
 export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
-export const IDLE_INPUT: PlayerInput = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, shoot: false, sprint: false, reload: false };
+export const IDLE_INPUT: PlayerInput = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, shoot: false, sprint: false };
 const BODY_RADIUS = 0.63;
 const RANGE = 125;
 const FIRE_INTERVAL = 0.17;
@@ -145,7 +143,7 @@ export class Simulation {
   }
   private addActor(x: number, z: number, isPlayer: boolean): void {
     const id = this.actors.length;
-    this.actors.push({ id, isPlayer, x, z, yaw: 0, y: 0, vy: 0, hp: 100, shield: 0, ammo: MAGAZINE, reloadRemaining: 0, alive: true, kills: 0 });
+    this.actors.push({ id, isPlayer, x, z, yaw: 0, y: 0, vy: 0, hp: 100, shield: 0, shotsFired: 0, alive: true, kills: 0 });
     this.brains.push({ cooldown: 4 + this.random() * 2, targetId: -1, rethink: this.random(), strafe: this.random() < 0.5 ? -1 : 1, stuck: 0 });
   }
   private blocked(x: number, z: number): boolean {
@@ -244,9 +242,6 @@ export class Simulation {
     }
     return hit;
   }
-  reload(actor = this.player): void {
-    if (actor.alive && actor.reloadRemaining <= 0 && actor.ammo < MAGAZINE) actor.reloadRemaining = RELOAD_SECONDS;
-  }
   private damage(actor: Actor, amount: number, source?: Actor): void {
     if (!actor.alive || this.result) return;
     // Shield absorbs weapon damage first. Storm still costs HP directly.
@@ -259,8 +254,8 @@ export class Simulation {
     else if (this.player.alive && this.aliveCount === 1) this.result = { won: true, rank: 1 };
   }
   private fire(actor: Actor, ray: Vec3, aimOrigin?: Vec3): boolean {
-    if (!actor.alive || actor.reloadRemaining > 0 || actor.ammo <= 0) { if (actor.ammo <= 0) this.reload(actor); return false; }
-    actor.ammo--;
+    if (!actor.alive) return false;
+    actor.shotsFired++;
     const from: Vec3 = { x: actor.x, y: 1.72 + actor.y, z: actor.z };
     let firingDirection = normalise(ray);
     if (aimOrigin) {
@@ -275,7 +270,6 @@ export class Simulation {
       const horizontal = Math.hypot(firingDirection.x, firingDirection.z);
       if (horizontal > 0.001) this.move(actor, -firingDirection.x / horizontal * RECOIL_DISTANCE, -firingDirection.z / horizontal * RECOIL_DISTANCE);
     }
-    if (actor.ammo === 0) this.reload(actor);
     return true;
   }
 
@@ -298,13 +292,6 @@ export class Simulation {
     if (this.elapsed + 1e-7 >= this.nextCrystalWave) {
       this.spawnCrystals(12); this.nextCrystalWave += CRYSTAL_INTERVAL;
     }
-    for (const actor of this.actors) {
-      if (!actor.alive) continue;
-      if (actor.reloadRemaining > 0) {
-        actor.reloadRemaining = Math.max(0, actor.reloadRemaining - dt);
-        if (actor.reloadRemaining === 0) actor.ammo = MAGAZINE;
-      }
-    }
     const player = this.player;
     player.yaw = input.yaw;
     this.fall(player, dt);
@@ -313,7 +300,6 @@ export class Simulation {
     const forward = direction(input.yaw), right = { x: Math.cos(input.yaw), z: -Math.sin(input.yaw) };
     this.move(player, (right.x * input.moveX + forward.x * input.moveZ) * scale * speed * dt,
       (right.z * input.moveX + forward.z * input.moveZ) * scale * speed * dt, true);
-    if (input.reload) this.reload();
     this.playerCooldown = Math.max(0, this.playerCooldown - dt);
     if (input.shoot && this.playerCooldown <= 0) {
       if (this.fire(player, input.aimDirection ?? direction(input.yaw, input.pitch), input.aimOrigin)) this.playerCooldown = FIRE_INTERVAL;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BODY_DAMAGE, HEAD_DAMAGE, IDLE_INPUT, INITIAL_RADIUS, MAGAZINE, MATCH_SECONDS,
+  BODY_DAMAGE, HEAD_DAMAGE, IDLE_INPUT, INITIAL_RADIUS, MATCH_SECONDS,
   Simulation, circleTouchesObstacle, direction, rayObstacle, raySphere,
 } from './simulation';
 
@@ -83,17 +83,13 @@ describe('weapons and match lifecycle', () => {
     expect(head.actors[1].hp).toBe(100 - HEAD_DAMAGE);
     expect(head.shots[0].headshot).toBe(true);
   });
-  it('consumes ammunition, reloads an empty magazine, and cannot fire while reloading', () => {
+  it('fires continuously beyond the former magazine without a reload pause', () => {
     const sim = duel(); sim.actors[1].alive = false;
-    sim.player.ammo = 1;
-    sim.update(0.01, { ...IDLE_INPUT, shoot: true });
-    expect(sim.player.ammo).toBe(0); expect(sim.player.reloadRemaining).toBeGreaterThan(1.6);
-    sim.update(0.5, { ...IDLE_INPUT, shoot: true });
-    expect(sim.shots).toHaveLength(0); expect(sim.player.ammo).toBe(0);
-    sim.update(1); sim.update(0.3);
-    expect(sim.player.ammo).toBe(MAGAZINE); expect(sim.player.reloadRemaining).toBe(0);
-    sim.player.ammo = 8; sim.update(0.01, { ...IDLE_INPUT, reload: true });
-    expect(sim.player.reloadRemaining).toBeGreaterThan(0);
+    for(let i=0;i<60;i++) sim.update(0.1,{...IDLE_INPUT,shoot:true});
+    expect(sim.player.shotsFired).toBeGreaterThan(30);
+    const before = sim.player.shotsFired;
+    sim.update(1,{...IDLE_INPUT,shoot:true});
+    expect(sim.player.shotsFired - before).toBeGreaterThanOrEqual(5);
   });
   it('sets first place when the last opponent dies and freezes the result', () => {
     const sim = duel(); sim.actors[1].hp = BODY_DAMAGE;
@@ -135,7 +131,7 @@ describe('weapons and match lifecycle', () => {
     }
     expect(botHitBot).toBe(true);
     expect(sim.actors.some(actor => !actor.isPlayer && actor.hp < 100)).toBe(true);
-    expect(sim.player.ammo).toBe(MAGAZINE);
+    expect(sim.player.shotsFired).toBe(0);
   });
   it('exposes even the exact centre after the final shrink, so a match cannot stall there', () => {
     const sim = duel();

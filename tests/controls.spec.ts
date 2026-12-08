@@ -32,7 +32,7 @@ async function state(page: Page) {
     const { simulation: sim, controls: c } = (window as any).__SABAGE__;
     return {
       x: sim.player.x, z: sim.player.z, elapsed: sim.elapsed,
-      ammo: sim.player.ammo, reload: sim.player.reloadRemaining,
+      shots: sim.player.shotsFired, scoped: c.scoped,
       moveX: c.moveX, moveY: c.moveY, yaw: c.yaw, pitch: c.pitch,
       firing: c.firing, sprint: c.sprint,
     };
@@ -119,7 +119,7 @@ test.describe('mobile landscape', () => {
     ]);
     await expect.poll(async () => {
       const now = await state(page);
-      return moved(before, now) > 0.6 && now.ammo < 24 && now.yaw < -0.2 && now.pitch > 0.05 && now.firing;
+      return moved(before, now) > 0.6 && now.shots > 0 && now.yaw < -0.2 && now.pitch > 0.05 && now.firing;
     }).toBe(true);
     await touch(cdp, 'touchCancel', []);
     await expect.poll(async () => {
@@ -185,6 +185,23 @@ test.describe('mobile landscape', () => {
     await touch(cdp,'touchEnd',[]);
   });
 
+  test('scope toggles, zooms the actual camera and allows continuous touch fire', async ({ page, context }) => {
+    await start(page, true); await isolateControls(page);
+    await expect(page.locator('#reload')).toHaveCount(0);
+    await expect(page.locator('#ammo')).toHaveText('∞');
+    await page.locator('#scope').tap();
+    await expect(page.locator('#scope')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('#scope-mask')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.renderer.camera.fov)).toBe(30);
+    const cdp=await context.newCDPSession(page), fire=await center(page,'#fire');
+    await touch(cdp,'touchStart',[{id:1,...fire}]);
+    await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(2);
+    await touch(cdp,'touchEnd',[]);
+    await page.locator('#scope').tap();
+    await expect(page.locator('#scope-mask')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.renderer.camera.fov)).toBe(66);
+  });
+
   test('damage shakes HP briefly and firing creates camera recoil', async ({ page, context }) => {
     await start(page, true); await isolateControls(page);
     const cdp = await context.newCDPSession(page);
@@ -193,8 +210,8 @@ test.describe('mobile landscape', () => {
     await touch(cdp, 'touchStart', [{ id: 1, ...fire }]);
     await expect.poll(async () => page.evaluate(() => {
       const { simulation, renderer } = (window as any).__SABAGE__;
-      return { ammo: simulation.player.ammo, aimY: renderer.getAim().direction.y };
-    }).then(s => s.ammo < 24 && s.aimY > baseline + 0.001)).toBe(true);
+      return { shots: simulation.player.shotsFired, aimY: renderer.getAim().direction.y };
+    }).then(s => s.shots > 0 && s.aimY > baseline + 0.001)).toBe(true);
     await touch(cdp, 'touchEnd', []);
     await page.evaluate(() => { (window as any).__SABAGE__.simulation.player.hp = 74; });
     await expect(page.locator('#hp')).toHaveText('74');
@@ -217,7 +234,7 @@ test.describe('mobile landscape', () => {
     await page.locator('#rematch').tap();
     await expect(page.locator('#battle-screen')).toBeVisible();
     await expect(page.locator('#alive')).toHaveText('20');
-    expect((await state(page)).ammo).toBe(24);
+    expect((await state(page)).shots).toBe(0);
     await page.evaluate(() => {
       const sim = (window as any).__SABAGE__.simulation;
       sim.actors.slice(2).forEach((actor: any) => { actor.alive = false; });
@@ -241,7 +258,7 @@ test.describe('mobile landscape', () => {
 test.describe('desktop support', () => {
   test.use({ viewport: { width: 1280, height: 720 }, hasTouch: false, isMobile: false });
 
-  test('WASD moves camera-relatively, Shift boosts, mouse drag aims/fires and R reloads', async ({ page }) => {
+  test('WASD moves camera-relatively, Shift boosts, mouse drag aims/fires and Q toggles scope', async ({ page }) => {
     await start(page);
     await isolateControls(page);
     const before = await state(page);
@@ -262,14 +279,14 @@ test.describe('desktop support', () => {
     await page.mouse.move(840, 135, { steps: 3 });
     await expect.poll(async () => {
       const now = await state(page);
-      return now.yaw < -0.2 && now.pitch > 0 && now.firing && now.ammo < 24;
+      return now.yaw < -0.2 && now.pitch > 0 && now.firing && now.shots > 0;
     }).toBe(true);
     await page.mouse.up();
     expect((await state(page)).firing).toBe(false);
-    await page.evaluate(() => { (window as any).__SABAGE__.simulation.player.ammo = 5; });
-    await page.keyboard.press('r');
-    await expect.poll(async () => (await state(page)).reload).toBeGreaterThan(0);
-    await expect.poll(async () => (await state(page)).ammo, { timeout: 15_000 }).toBe(24);
+    await page.keyboard.press('q');
+    await expect(page.locator('#scope-mask')).toBeVisible();
+    await page.keyboard.press('q');
+    await expect(page.locator('#scope-mask')).toBeHidden();
     await page.keyboard.down('d');
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     expect(await state(page)).toMatchObject({ moveX: 0, moveY: 0, firing: false });
