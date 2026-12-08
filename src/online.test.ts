@@ -18,13 +18,13 @@ describe('continuous online arena',()=>{
 });
 
 describe('expanded arena',()=>{
-  it('uses the same 144 cover blocks and 48 ice walls on every online client and server and keeps spawns clear',()=>{
+  it('uses the same 155 cover pieces and four ice walls on every online client and server and keeps spawns clear',()=>{
     const a=new Simulation(1,true),b=new Simulation(2,true);
-    expect(a.obstacles).toHaveLength(192);expect(a.obstacles).toEqual(b.obstacles);
-    expect(a.obstacles.filter(o=>o.kind==='ice')).toHaveLength(48);
-    expect(a.obstacles.filter(o=>o.kind==='dense')).toHaveLength(38);
+    expect(a.obstacles).toHaveLength(159);expect(a.obstacles).toEqual(b.obstacles);
+    expect(a.obstacles.filter(o=>o.kind==='ice')).toHaveLength(4);
+    expect(a.obstacles.filter(o=>o.kind==='dense'||o.kind==='cargo'||o.kind==='ruin')).toHaveLength(72);
     expect(Math.max(...a.obstacles.filter(o=>o.kind!=='ice').map(o=>o.height))).toBe(11.5);
-    expect(ARENA_MAP_VERSION).toBe('3');
+    expect(ARENA_MAP_VERSION).toBe('4');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
