@@ -9,8 +9,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "test": "vitest run src",
     "test:browser": "playwright test",
-    "check:deploy": "cf deploy ./dist --dry-run",
-    "deploy": "cf deploy ./dist",
+    "check:deploy": "npm install --no-save --package-lock=false @cloudflare/vite-plugin@2.0.0-rc.9 && SABAGE_CF_BUILD=1 cf deploy --dry-run",
+    "deploy": "cf deploy --prebuilt",
     "test:public": "node scripts/smoke-public.mjs"
   },
   "dependencies": {

@@ -1,0 +1,29 @@
+import type {Actor,Crystal,Shot,PlayerInput} from './simulation';
+type Member={name:string};
+type Snapshot={seq:number;self:number;actors:Actor[];crystals:Crystal[];shots:Shot[];elapsed:number};
+export class OnlineClient{
+  member:Member|null=null; snapshot:Snapshot|null=null; onDisconnect:()=>void=()=>{};
+  private ws:WebSocket|null=null;
+  private async request(path:string,body?:unknown){
+    const res=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
+    if(!res.ok)throw new Error('Authentication or connection failed');
+    return res.json();
+  }
+  async session(){try{const r=await this.request('session');this.member=r.member;}catch{this.member=null;}}
+  async login(cohortCode:string,attendanceNumber:number,accountPin:string){const r=await this.request('login',{cohortCode,attendanceNumber,accountPin});this.member=r.member;}
+  async logout(){this.close();await this.request('logout',{});this.member=null;}
+  connect():Promise<void>{
+    this.close();this.snapshot=null;
+    return new Promise((resolve,reject)=>{
+      const url=new URL('/api/arena',location.href);url.protocol=url.protocol==='https:'?'wss:':'ws:';
+      const ws=new WebSocket(url);this.ws=ws;
+      let ready=false;
+      const timer=setTimeout(()=>{if(!ready){this.close();reject(new Error('timeout'));}},10000);
+      ws.onmessage=e=>{if(this.ws!==ws)return;try{const snap=JSON.parse(e.data);if(snap.type!=='snapshot')return;this.snapshot=snap;if(!ready){ready=true;clearTimeout(timer);resolve();}}catch{ws.close();}};
+      ws.onclose=()=>{clearTimeout(timer);if(this.ws!==ws)return;this.ws=null;if(!ready)reject(new Error('closed'));else this.onDisconnect();};
+      ws.onerror=()=>{if(!ready){clearTimeout(timer);reject(new Error('connection'));ws.close();}};
+    });
+  }
+  send(input:PlayerInput&{scoped:boolean}){if(this.ws?.readyState===WebSocket.OPEN&&this.ws.bufferedAmount<32768)this.ws.send(JSON.stringify(input));}
+  close(){const ws=this.ws;this.ws=null;this.snapshot=null;ws?.close();}
+}
