@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Simulation, SNOWBALLS } from './simulation';
+import { Simulation, SNOWBALLS, rayObstacle, type Actor } from './simulation';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -323,6 +323,24 @@ export class GameRenderer {
     const p=this.projected.set(point.x,point.y,point.z).project(this.camera);
     if(p.z< -1||p.z>1||Math.abs(p.x)>1||Math.abs(p.y)>1)return null;
     return {x:(p.x+1)*.5*this.container.clientWidth,y:(1-p.y)*.5*this.container.clientHeight};
+  }
+
+  /** Names follow the rendered head, but do not give away players behind cover.
+   * Frustum/distance checks and a cheap XZ bounding test avoid most ray work. */
+  projectName(sim:Simulation,actor:Actor):{x:number;y:number}|null{
+    const origin=this.camera.position;
+    const dx=actor.x-origin.x,dy=actor.y+2.38-origin.y,dz=actor.z-origin.z;
+    const distance=Math.hypot(dx,dy,dz);
+    if(distance>100||distance<.1)return null;
+    const pos=this.projectHead({x:actor.x,y:actor.y+2.84,z:actor.z});
+    if(!pos)return null;
+    const ray={x:dx/distance,y:dy/distance,z:dz/distance};
+    const x0=Math.min(origin.x,actor.x),x1=Math.max(origin.x,actor.x),z0=Math.min(origin.z,actor.z),z1=Math.max(origin.z,actor.z);
+    for(const b of sim.obstacles){
+      if(b.x+b.width/2<x0||b.x-b.width/2>x1||b.z+b.depth/2<z0||b.z-b.depth/2>z1)continue;
+      if(rayObstacle(origin,ray,b)<distance-.25)return null;
+    }
+    return pos;
   }
 
   getAim(): { origin: Point; direction: Point } {

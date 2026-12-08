@@ -26,7 +26,7 @@ export class DamageLabels{
       if(target?.alive)item.anchor={x:target.x,y:target.y+2.95,z:target.z};
       const pos=project(item.anchor);item.node.hidden=!pos;
       if(!pos)continue;
-      const x=pos.x+(item.lane===1?-13:item.lane===2?13:0),y=pos.y-item.age*30-item.lane*8;
+      const x=pos.x+(item.lane===1?-13:item.lane===2?13:0),y=pos.y-item.age*30-item.lane*8-(target?.displayName?22:0);
       item.node.style.transform=`translate(${x}px,${y}px) translate(-50%,-100%)`;
       item.node.style.opacity=String(Math.min(1,(.9-item.age)/.24));
     }

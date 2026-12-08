@@ -6,6 +6,7 @@ import { OnlineClient, type RankingEntry } from './online-client';
 import { Simulation } from './simulation';
 import { Radar } from './radar';
 import { DamageLabels } from './damage-labels';
+import { NameLabels } from './name-labels';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Screen = 'start' | 'battle' | 'result';
@@ -14,6 +15,7 @@ function boot() {
   const renderer = new GameRenderer(element('world'));
   const controls = new Controls(element('app'));
   const damageLabels=new DamageLabels(element('damage-numbers'));
+  const nameLabels=new NameLabels(element('player-names'));
   const radar = new Radar(document.querySelector<SVGGElement>('#radar-dots')!);
   const online = !import.meta.env.DEV || new URLSearchParams(location.search).has('online');
   const client = online ? new OnlineClient() : null;
@@ -41,7 +43,7 @@ function boot() {
 
   function setScreen(next: Screen) {
     screen = next;
-    damageLabels.clear();
+    damageLabels.clear();nameLabels.clear();
     for (const name of ['start', 'battle', 'result']) element(`${name}-screen`).hidden = next !== name;
     controls.setEnabled(next === 'battle');
   }
@@ -193,7 +195,7 @@ function boot() {
         if(now>=nextSend){nextSend=now+50;client.send({moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped});}
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=snap.actors.sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;ranking=snap.ranking??[];updateHud(now);}
-        if(simulation.actors.length){damageLabels.add(client.drainHits(),simulation.player.id);radar.update(simulation.player,simulation.actors,controls.yaw);element('scope-mask').hidden=!controls.scoped;element('battle-screen').classList.toggle('scoped',controls.scoped);renderer.render(simulation,viewYaw(),viewPitch(),dt,reducedMotion.matches?0:recoil,controls.scoped);damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));simulation.shots=[];}
+        if(simulation.actors.length){damageLabels.add(client.drainHits(),simulation.player.id);radar.update(simulation.player,simulation.actors,controls.yaw);element('scope-mask').hidden=!controls.scoped;element('battle-screen').classList.toggle('scoped',controls.scoped);renderer.render(simulation,viewYaw(),viewPitch(),dt,reducedMotion.matches?0:recoil,controls.scoped);nameLabels.update(simulation.actors,simulation.player.id,controls.scoped,a=>renderer.projectName(simulation,a));damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));simulation.shots=[];}
         requestAnimationFrame(frame);return;
       }
       const aim = renderer.getAim();
@@ -208,6 +210,7 @@ function boot() {
       radar.update(simulation.player,simulation.actors,controls.yaw);
       if (simulation.result) showResult();
       renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil, controls.scoped);
+      if(screen==='battle')nameLabels.update(simulation.actors,simulation.player.id,controls.scoped,a=>renderer.projectName(simulation,a));
       damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));
     } else if (screen === 'start' && (!client || client.member)) {
       renderer.render(simulation, -0.35, -0.12, dt);

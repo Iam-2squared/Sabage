@@ -3,7 +3,7 @@ export interface Vec3 { x: number; y: number; z: number }
 export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; kind?: 'ice' | 'terrace' | 'dense' }
 export interface Crystal { id: number; x: number; z: number }
 export interface Actor {
-  id: number; isPlayer: boolean; x: number; z: number; yaw: number; y: number; vy: number;
+  id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; shield: number; shotsFired: number; alive: boolean; kills: number;
 }
 export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3 }

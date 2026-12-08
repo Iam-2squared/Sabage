@@ -65,6 +65,7 @@ try{
   const a=await join(c1),b=await join(c2);
   await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
   assert.notEqual(a.snap.self,b.snap.self);
+  for(const c of [a,b]){assert.equal(c.snap.actors.find(x=>x.id===a.snap.self).displayName,'Test 1');assert.equal(c.snap.actors.find(x=>x.id===b.snap.self).displayName,'Test 2');}
   assert.deepEqual(a.snap.ranking.map(r=>[r.name,r.kills]),[['Test 1',0],['Test 2',0]]);
   assert.equal(a.snap.ranking.filter(r=>r.self).length,1);
   assert.equal(a.snap.ranking.find(r=>r.self).name,'Test 1');
@@ -72,9 +73,10 @@ try{
   assert.ok(a.snap.ranking.every(r=>!('member' in r)));
   const self=()=>a.snap.actors.find(x=>x.id===a.snap.self);
   const before=self().shotsFired;
-  const fire=()=>a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999}));
+  const fire=()=>a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999,displayName:'forged'}));
   fire();const firing=setInterval(fire,100);
   try{await until(()=>self().shotsFired>before,'server shot');}finally{clearInterval(firing);}
+  assert.equal(self().displayName,'Test 1');
   assert.equal(self().hp,100);assert.notEqual(self().kills,999);assert.ok(Math.max(Math.abs(self().x),Math.abs(self().z))<86);
   await until(()=>b.snap.actors.find(x=>x.id===a.snap.self)?.shotsFired>before,'remote shot replication');
   a.ws.send(JSON.stringify(idle));b.ws.close();
