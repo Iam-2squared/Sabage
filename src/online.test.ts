@@ -78,3 +78,13 @@ it('online hits carry authoritative shield and HP damage and head position',()=>
   expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:10,hitHead:{x:0,y:2.95,z:-5}});
   expect(b.hp).toBe(84);expect(b.shield).toBe(0);
 });
+
+it('authoritative online shot reaches 160m with gentle drop, no distance damage reduction',()=>{
+  const s=new Simulation(43,true),a=s.joinOnline(),b=s.joinOnline();
+  s.obstacles=[];s.crystals=[];a.x=0;a.z=80;b.x=0;b.z=-80;
+  let hit;
+  for(let i=0;i<8&&!hit;i++){s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));hit=s.shots.find(x=>x.hitId===b.id);}
+  expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:0});
+  expect(b.hp).toBe(74);
+  expect(hit!.arcRise).toBeGreaterThan(.5);
+});

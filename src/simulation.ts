@@ -1,4 +1,5 @@
-/** The entire match is local: one human and nineteen explicitly labelled bots. */
+import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
+/** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
 export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; kind?: 'ice' | 'terrace' | 'dense' }
 export interface Crystal { id: number; x: number; z: number }
@@ -6,7 +7,7 @@ export interface Actor {
   id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; shield: number; shotsFired: number; alive: boolean; kills: number;
 }
-export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3 }
+export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3; arcRise?: number }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
   shoot: boolean; sprint: boolean; jump?: boolean;
@@ -36,7 +37,6 @@ export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
 export const IDLE_INPUT: PlayerInput = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, shoot: false, sprint: false };
 const BODY_RADIUS = 0.63;
-const RANGE = 125;
 const FIRE_INTERVAL = 0.17;
 
 interface Brain { cooldown: number; targetId: number; rethink: number; strafe: number; stuck: number }
@@ -273,7 +273,7 @@ export class Simulation {
   }
 
   /** The nearest obstruction always wins, including cover in front of a head. */
-  trace(origin: Vec3, ray: Vec3, excludeId: number, maxDistance = RANGE): RayHit {
+  trace(origin: Vec3, ray: Vec3, excludeId: number, maxDistance = Infinity): RayHit {
     let hit: RayHit = { distance: maxDistance, actor: null, headshot: false };
     for (const obstacle of this.obstacles) {
       const distance = rayObstacle(origin, ray, obstacle);
@@ -293,6 +293,25 @@ export class Simulation {
     }
     return hit;
   }
+  /** Immediate gameplay hit resolution along a gently curved flight.
+   * No arbitrary range cap; the ground and real geometry end the shot. */
+  traceBullet(origin:Vec3,ray:Vec3,excludeId:number):RayHit{
+    let hit:RayHit={distance:groundDistance(origin,ray),actor:null,headshot:false};
+    for(const b of this.obstacles){
+      const min={x:b.x-b.width/2,y:0,z:b.z-b.depth/2},max={x:b.x+b.width/2,y:b.height,z:b.z+b.depth/2};
+      const t=arcIntervals(origin,ray,{min,max},hit.distance)[0]?.[0]??Infinity;
+      if(t<hit.distance)hit={distance:t,actor:null,headshot:false};
+    }
+    for(const a of this.actors){
+      if(!a.alive||a.id===excludeId)continue;
+      for(const ball of SNOWBALLS){
+        const t=arcSphere(origin,ray,{x:a.x,y:a.y+ball.y,z:a.z},ball.radius,hit.distance);
+        if(t<hit.distance)hit={distance:t,actor:a,headshot:ball.head};
+      }
+    }
+    return hit;
+  }
+
   private damage(actor: Actor, amount: number, source?: Actor): void {
     if (!actor.alive || this.result) return;
     // Shield absorbs weapon damage first. Storm still costs HP directly.
@@ -312,11 +331,13 @@ export class Simulation {
     let firingDirection = normalise(ray);
     if (aimOrigin) {
       const cameraHit = this.trace(aimOrigin, firingDirection, actor.id);
-      const target = at(aimOrigin, firingDirection, cameraHit.distance);
+      // If the camera aims into empty sky, a finite convergence point is
+      // needed for the shoulder offset. This does not limit bullet range.
+      const target = at(aimOrigin, firingDirection, Number.isFinite(cameraHit.distance)?cameraHit.distance:300);
       firingDirection = normalise({ x: target.x - from.x, y: target.y - from.y, z: target.z - from.z });
     }
-    const hit = this.trace(from, firingDirection, actor.id);
-    const shot:Shot={from,to:at(from,firingDirection,hit.distance),shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
+    const hit = this.traceBullet(from, firingDirection, actor.id);
+    const shot:Shot={from,to:arcPoint(from,firingDirection,hit.distance),arcRise:ARC_DROP*hit.distance*hit.distance,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
     if(hit.actor){
       const target=hit.actor,hp=target.hp,shield=target.shield;
       shot.hitHead={x:target.x,y:target.y+2.95,z:target.z};
