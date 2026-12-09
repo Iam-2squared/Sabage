@@ -140,7 +140,7 @@ export function shelterRoofGeometry():THREE.LatheGeometry{
 }
 
 /** One opaque static cliff mesh. The playable boundary stays straight at
- * ground level; above the highest reachable deck, the facade recedes into
+ * ground level; higher up, the facade recedes into
  * the inaccessible ice mass. Irregular bands replace stretched box faces. */
 export function glacierCliffs(ice:readonly Obstacle[]):THREE.BufferGeometry{
   const p:number[]=[],uv:number[]=[],col:number[]=[];
@@ -156,8 +156,9 @@ export function glacierCliffs(ice:readonly Obstacle[]):THREE.BufferGeometry{
       const peak=near.height+5*Math.sin(i*1.73+side);
       const h=j===bands.length-1?peak:Math.min(bands[j],peak-(bands.length-1-j)*.12);
       const rough=Math.sin(i*1.77+j*.67+side)*.5+Math.cos(i*.49-j*1.23)*.5;
-      // No visual protrusion into playable space; keep exact wall through 48m.
-      const inset=h<=48?0:Math.max(0,Math.min(10,(h-48)*.15))*(.50+.48*rough);
+      // No protrusion into playable space; exact wall through the 5m base,
+      // continuous corners, increasingly pronounced relief higher up.
+      const inset=i===0||i===N||h<=5?0:Math.min(10,(h-5)*.18)*(.50+.48*rough);
       const a=(side%2?1:-1)*(86+inset);
       const xyz=side<2?[a,h,t]:[t,h,a];
       const c=palette[Math.min(3,Math.floor((h+12)/63))].clone();

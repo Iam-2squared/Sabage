@@ -236,7 +236,7 @@ export class GameRenderer {
     if(sim.online){
       const terrain=snowGround();
       // Macro variation is vertex colour, not a large downloaded texture.
-      const ground=new THREE.Mesh(terrain,new THREE.MeshLambertMaterial({vertexColors:true}));
+      const ground=new THREE.Mesh(terrain,new THREE.MeshLambertMaterial({vertexColors:true,map:this.groundTexture}));
       ground.position.y=-.009;this.scenery.add(ground);
       // Bake contact shadows to one small opaque-ground overlay texture.
       // One draw, no shadow render passes and no per-frame updates.
@@ -249,7 +249,7 @@ export class GameRenderer {
           const dx=Math.max(0,Math.abs(x-b.x)-b.width/2),dz=Math.max(0,Math.abs(z-b.z)-b.depth/2);
           a=Math.max(a,.26*Math.exp(-(dx*dx+dz*dz)*.42));
         }
-        const i=(iz*n+ix)*4;shadow[i]=47;shadow[i+1]=79;shadow[i+2]=109;shadow[i+3]=Math.round(a*255);
+        const i=((n-1-iz)*n+ix)*4;shadow[i]=47;shadow[i+1]=79;shadow[i+2]=109;shadow[i+3]=Math.round(a*255);
       }
       const tex=new THREE.DataTexture(shadow,n,n);tex.needsUpdate=true;tex.magFilter=THREE.LinearFilter;
       const shadeMaterial=new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false});

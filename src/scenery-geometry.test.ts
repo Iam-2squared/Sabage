@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import * as THREE from 'three';
-import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry} from './scenery-geometry';
+import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround} from './scenery-geometry';
 import {Simulation,SNOWBALLS,rayObstacle,shelter} from './simulation';
 
 function area(g:THREE.BufferGeometry){
@@ -35,6 +35,24 @@ describe('visual geometry',()=>{
       expect(hits).toHaveLength(1);
       expect(hits[0].distance).toBeCloseTo(Math.min(...ice.map(b=>rayObstacle(origin,d,b))));
     }
+  });
+  it('keeps the cliff base aligned, with finite bounded static relief and a continuous ground mesh',()=>{
+    const ice=new Simulation(1,true).obstacles.filter(o=>o.kind==='ice');
+    const g=glacierCliffs(ice),p=g.getAttribute('position');
+    expect(p.count/3).toBeLessThan(5500);
+    for(let i=0;i<p.count;i++){
+      expect(Number.isFinite(p.getX(i)+p.getY(i)+p.getZ(i))).toBe(true);
+      expect(Math.max(Math.abs(p.getX(i)),Math.abs(p.getZ(i)))).toBeGreaterThanOrEqual(86);
+    }
+    const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    for(const z of [-80,-45,0,45,80]){
+      const hits=new THREE.Raycaster(new THREE.Vector3(0,1.7,z+.1),new THREE.Vector3(-1,0,0)).intersectObject(mesh);
+      expect(hits[0].distance).toBeCloseTo(86);
+    }
+    const ground=snowGround(),q=ground.getAttribute('position');
+    expect(ground.getAttribute('color').count).toBe(q.count);
+    expect(q.count).toBeLessThan(2500);
+    for(let i=0;i<q.count;i++)expect(Math.abs(q.getY(i))).toBeLessThan(.001);
   });
   it('builds one continuous snow body while retaining three original hit spheres',()=>{
     const g=snowmanGeometry();g.computeBoundingBox();
