@@ -304,7 +304,7 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 }
 @media(orientation:portrait) and (max-height:550px){
  #start-screen:has(#lobby-social:not([hidden])){padding-top:max(54px,calc(env(safe-area-inset-top) + 38px));gap:6px}
- #start-screen:has(#lobby-social:not([hidden])) h1{margin-bottom:clamp(10px,calc(42dvh - 125px),95px)}
+ #start-screen:has(#lobby-social:not([hidden])) h1{margin-bottom:clamp(10px,calc(42dvh - 121px),95px)}
  #lobby-names{max-height:72px}
  #lobby-chat-log{max-height:30px}
 }
