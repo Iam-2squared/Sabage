@@ -311,8 +311,9 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     out.push(...buildingStairs(site,n));
   }
   const q=buildingSize(3),y=4*STOREY_HEIGHT;
-  add(q*.35,q*.35,4,3,y,y+1.6,'metal','accent');
-  add(q*.35,q*.35,3.4,2.4,y+1.6,y+1.9,'metal','roof');
+  const plant=site.interior?q*.76:q*.35;
+  add(plant,plant,4,3,y,y+1.6,'metal','accent');
+  add(plant,plant,3.4,2.4,y+1.6,y+1.9,'metal','roof');
   return out;
 }
 export const LIGHTHOUSE={x:58,z:-18,deck:28.8,shaftHalf:4.8,ladderX:60.8,ladderZ:-18} as const;
