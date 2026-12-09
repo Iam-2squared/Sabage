@@ -15,10 +15,10 @@ export interface Actor {
   id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; shield: number; shotsFired: number; alive: boolean; kills: number; death?:DeathInfo;
 }
-export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3; arcRise?: number }
+export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3; arcRise?: number; weapon?: WeaponType; impact?:boolean }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
-  shoot: boolean; sprint: boolean; jump?: boolean; skipDeathId?:number; weapon?:WeaponType;
+  shoot: boolean; sprint: boolean; jump?: boolean; skipDeathId?:number; weapon?:WeaponType; firstPerson?:boolean;
   /** Optional camera centre ray. The muzzle still checks cover independently. */
   aimOrigin?: Vec3; aimDirection?: Vec3;
 }
@@ -39,7 +39,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '16';
+export const ARENA_MAP_VERSION = '17';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -728,13 +728,16 @@ export class Simulation {
       const target = at(aimOrigin, firingDirection, Number.isFinite(cameraHit.distance)?cameraHit.distance:300);
       firingDirection = normalise({ x: target.x - from.x, y: target.y - from.y, z: target.z - from.z });
     }
-    const stats=WEAPONS[validWeapon(actor.weapon)];
+    const weapon=validWeapon(actor.weapon),stats=WEAPONS[weapon];
     for(let i=0;i<stats.pellets;i++){
     const angle=(i-1)*Math.PI/2,spread=i===0?0:stats.spread;
     const side={x:Math.cos(actor.yaw),y:0,z:-Math.sin(actor.yaw)};
     const pellet=normalise({x:firingDirection.x+side.x*Math.cos(angle)*spread,y:firingDirection.y+Math.sin(angle)*spread,z:firingDirection.z+side.z*Math.cos(angle)*spread});
-    const hit = this.traceBullet(from, pellet, actor.id, stats.range);
-    const shot:Shot={from,to:arcPoint(from,pellet,hit.distance),arcRise:ARC_DROP*hit.distance*hit.distance,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
+    // Assault and pump resolve on a straight ray, sniper retains the
+    // shallow game arc. Cap empty sky visuals, not normal arena engagements.
+    const limit=Math.min(stats.range,450);
+    const hit=weapon==='sniper'?this.traceBullet(from,pellet,actor.id,limit):this.trace(from,pellet,actor.id,limit);
+    const shot:Shot={from,to:weapon==='sniper'?arcPoint(from,pellet,hit.distance):at(from,pellet,hit.distance),arcRise:weapon==='sniper'?ARC_DROP*hit.distance*hit.distance:0,weapon,impact:hit.distance<limit,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
     if(hit.actor){
       const target=hit.actor,hp=target.hp,shield=target.shield;
       shot.hitHead={x:target.x,y:target.y+NAME_HEIGHT,z:target.z};
@@ -899,7 +902,7 @@ export class Simulation {
         const ray=direction(yaw,pitch);
         // Reconstruct shoulder camera and collision on the server.
         let origin:Vec3|undefined;
-        if(!('scoped' in input && input.scoped)){
+        if(!input.firstPerson&&!(a.weapon==='sniper'&&input.scoped)){
           const anchor={x:a.x,y:a.y+2.32,z:a.z};
           const desired={x:anchor.x-ray.x*5.8+Math.cos(yaw)*0.7,y:Math.max(0.55,anchor.y-ray.y*5.8+0.5),z:anchor.z-ray.z*5.8-Math.sin(yaw)*0.7};
           const offset={x:desired.x-anchor.x,y:desired.y-anchor.y,z:desired.z-anchor.z};
