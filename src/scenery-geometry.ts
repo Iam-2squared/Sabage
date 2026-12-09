@@ -13,7 +13,7 @@ function subtract(a:Rect,b:Rect):Rect[]{
 /** Mesh the exterior of a union of axis-aligned solids. Remove internal faces
  * and elect one owner for each overlapping coplanar patch. Static geometry
  * keeps one draw per material while preserving the original collision boxes. */
-export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:number)=>number):THREE.BufferGeometry{
+export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:number)=>number, style:'legacy'|'ice'|'industrial'|'snow'='legacy'):THREE.BufferGeometry{
   const bounds=boxes.map(b=>({min:[b.x-b.width/2,b.bottom??0,b.z-b.depth/2],max:[b.x+b.width/2,b.height,b.z+b.depth/2]}));
   const positions:number[]=[],normals:number[]=[],uv:number[]=[],colors:number[]=[];
   for(let i=0;i<bounds.length;i++){
@@ -37,8 +37,12 @@ export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:numbe
           const p=[0,0,0],n=[0,0,0];
           p[axis]=plane;p[u]=points[k][0];p[v]=points[k][1];n[axis]=sign;
           positions.push(...p);normals.push(...n);
-          uv.push((p[u]-a.min[u])/(a.max[u]-a.min[u]),(p[v]-a.min[v])/(a.max[v]-a.min[v]));
-          colors.push(c.r,c.g,c.b);
+          if(style==='legacy')uv.push((p[u]-a.min[u])/(a.max[u]-a.min[u]),(p[v]-a.min[v])/(a.max[v]-a.min[v]));
+          else if(axis===1)uv.push(p[0]/8,p[2]/8);
+          else uv.push(p[axis===0?2:0]/(style==='industrial'?5:10),p[1]/(style==='industrial'?3:8));
+          const b=boxes[i],depth=Math.max(0,Math.min(1,(p[1]-(b.bottom??0))/Math.max(.01,b.height-(b.bottom??0))));
+          const shade=style==='legacy'?1:axis===1?(sign>0?1.12:.52):style==='ice'?.72+depth*.27:style==='industrial'?.78+depth*.18:.92;
+          colors.push(c.r*shade,c.g*shade,c.b*shade);
         }
       }
     }
@@ -133,4 +137,60 @@ export function shelterRoofGeometry():THREE.LatheGeometry{
     n.setXYZ(a,normal.x,normal.y,normal.z);n.setXYZ(b,normal.x,normal.y,normal.z);
   }
   n.needsUpdate=true;return g;
+}
+
+/** One opaque static cliff mesh. The playable boundary stays straight at
+ * ground level; above the highest reachable deck, the facade recedes into
+ * the inaccessible ice mass. Irregular bands replace stretched box faces. */
+export function glacierCliffs(ice:readonly Obstacle[]):THREE.BufferGeometry{
+  const p:number[]=[],uv:number[]=[],col:number[]=[];
+  const palette=[new THREE.Color(0x406e91),new THREE.Color(0x679bbd),new THREE.Color(0x9cc9e1),new THREE.Color(0xe0eef5)];
+  const bands=[0,5,12,22,34,48,65,82,105,130,155,180,205,240];
+  const N=48;
+  for(let side=0;side<4;side++){
+    const edge=ice.filter(o=>side<2?(side===0?o.x< -86:o.x>86):(side===2?o.z< -86:o.z>86));
+    if(!edge.length)continue;
+    const vertex=(i:number,j:number)=>{
+      const t=-86+172*i/N;
+      const near=edge.reduce((a,b)=>Math.abs((side<2?a.z:a.x)-t)<Math.abs((side<2?b.z:b.x)-t)?a:b);
+      const peak=near.height+5*Math.sin(i*1.73+side);
+      const h=j===bands.length-1?peak:Math.min(bands[j],peak-(bands.length-1-j)*.12);
+      const rough=Math.sin(i*1.77+j*.67+side)*.5+Math.cos(i*.49-j*1.23)*.5;
+      // No visual protrusion into playable space; keep exact wall through 48m.
+      const inset=h<=48?0:Math.max(0,Math.min(10,(h-48)*.15))*(.50+.48*rough);
+      const a=(side%2?1:-1)*(86+inset);
+      const xyz=side<2?[a,h,t]:[t,h,a];
+      const c=palette[Math.min(3,Math.floor((h+12)/63))].clone();
+      c.lerp(palette[Math.min(3,Math.floor((h+12)/63)+1)],.22+.17*rough);
+      c.multiplyScalar(.82+.15*rough+.07*Math.sin(j*2.2+i*.47));
+      return {xyz,c,uv:[t/14,h/10]};
+    };
+    for(let i=0;i<N;i++)for(let j=0;j<bands.length-1;j++){
+      const a=vertex(i,j),b=vertex(i+1,j),c=vertex(i+1,j+1),d=vertex(i,j+1);
+      // inward normals; flip the opposing sides.
+      const verts=side===0||side===3?[a,c,b,a,d,c]:[a,b,c,a,c,d];
+      for(const v of verts){p.push(...v.xyz);uv.push(...v.uv);col.push(v.c.r,v.c.g,v.c.b);}
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+
+/** A single low-cost ground colour mesh: wind-sculpted drifts, packed paths
+ * and darker district footprints. Geometry remains flat for exact movement. */
+export function snowGround():THREE.PlaneGeometry{
+  const g=new THREE.PlaneGeometry(172,172,48,48);g.rotateX(-Math.PI/2);
+  const pos=g.getAttribute('position'),c:number[]=[];
+  const white=new THREE.Color(0xe7f2f8),packed=new THREE.Color(0xb2cad9);
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i);
+    const wind=.5+.5*Math.sin(x*.18+Math.cos(z*.16)*1.7);
+    const lanes=Math.max(Math.exp(-((x/5)**2)),Math.exp(-((z/5)**2))*.55);
+    const near=Math.max(0,1-Math.min(Math.abs(x-38),Math.abs(x+43))/16)*Math.max(0,1-Math.min(Math.abs(z-42),Math.abs(z+43))/18);
+    const colour=white.clone().lerp(packed,Math.min(.85,.09+.23*wind+.36*lanes+.23*near));
+    c.push(colour.r,colour.g,colour.b);
+  }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;
 }

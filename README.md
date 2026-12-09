@@ -26,3 +26,5 @@ Node24、npm。 `npm ci`、`npm test`、`npm run build`、`npm run test:browser`
 GLACIER SKY VAULT 初版（マップ8）：172m四方の地上に氷河洞窟・研究施設・中央基地・凍結河川・雪丘・工業施設を配置。地上＋16mの浮島3個＋40mの浮島2個。28mの経路は上層への移動区間。外周氷壁は180〜245m。浮島・地形の固体形状とサーバー衝突判定を共有し、既存の移動・射撃・認証・統計を保持。
 
 左上のPLAYERSをタップすると、現在アリーナに接続中のKGS表示名一覧を確認できます（本人をYOUで表示、5人ずつページ切替）。死亡・観戦中の接続者も含み、退出者は自動で消えます。再タップまたは一覧外のタップで閉じます。PCはESCでマウス捕捉を解除してクリックできます。
+
+Map 9 quality pass: more substantial connected terrain and roofed approaches, asymmetric floating ice courses, world-scale ice/metal textures, faceted glacier bands, static ground tint and baked contact shadows. No real-time shadow passes or extra simulation bodies.
