@@ -6,6 +6,7 @@ describe('continuous online arena',()=>{
     for(const weapon of ['assault','pump','sniper'] as const){
       const s=new Simulation(7,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
       Object.assign(a,{x:0,z:0,y:0});Object.assign(b,{x:0,z:-3,y:0,hp:100,shield:100});
+      for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
       const fire=(w:typeof weapon)=>s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:w,shoot:true,scoped:true}]]));
       fire(weapon);expect(a.weapon).toBe(weapon);expect(a.shotsFired).toBe(1);
       expect(s.shots).toHaveLength(WEAPONS[weapon].pellets);

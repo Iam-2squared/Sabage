@@ -332,7 +332,7 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     if(!site.interior)add(q*.42,q*.42,1,1,y,y+1.15,'concrete','trim');
     // Each facility gets an actual interior partition cluster with a wide
     // gap. Kept in the rear half, away from the preserved stairs and approach.
-    const roomNormal=q-9,roomAlong=site.dir===1?q-6:6;
+    const roomNormal=site.interior?q-5:q-9,roomAlong=site.interior?q-5:site.dir===1?q-6:6;
     face(site.axis,roomNormal,roomAlong,6,.55,y,y+3.25,'concrete',site.id==='warehouse'?'brick':'bluePanel');
     face(other,roomAlong-3,roomNormal-2,4,.55,y,y+3.25,'concrete','timber');
     face(site.axis,roomNormal-4,roomAlong+1,2.6,1.4,y,y+1.15,'metal','trim');
@@ -344,7 +344,7 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
   add(plant,plant,3.4,2.4,y+1.6,y+1.9,'metal','roof');
   // A larger rooftop penthouse, split from the stair well. The decorative
   // pitched roof rests on this collision hull and is not a walkable claim.
-  const hut={u:q-4,v:q-8};
+  const hut={u:q-5,v:5};
   add(hut.u,hut.v,6,6,y,y+3.3,'concrete',site.id==='warehouse'?'brick':'sandPanel');
   add(hut.u,hut.v,6.4,6.4,y+3.3,y+3.65,'metal','roofTile');
   return out;

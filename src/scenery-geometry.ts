@@ -467,7 +467,7 @@ export function fortressArt():THREE.BufferGeometry{
   };
   BUILDING_SITES.forEach((site,index)=>{
     const q=buildingSize(3),top=4*STOREY_HEIGHT;
-    const hut=buildingPoint(site,q-4,q-8);
+    const hut=buildingPoint(site,q-5,5);
     const roofColor=[0x436b86,0x517e96,0x955542,0x596d91][index];
     // Closed triangular gable, overhang and ridge cap on the solid roof.
     const shape=new THREE.Shape();shape.moveTo(-3.45,0);shape.lineTo(3.45,0);shape.lineTo(0,1.65);shape.closePath();
