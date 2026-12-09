@@ -145,7 +145,12 @@ describe('second-tier industrial parkour',()=>{
         if(s.traceBullet({x:a.x,y:a.y+1.72,z:a.z},direction(yaw,pitch),a.id).actor===b){found=true;break search;}
       }
       expect(found).toBe(true);b.hp=26;
+      // New connections have a 0.5s firing cooldown. Keep both actors
+      // grounded at the selected real-map positions until it expires.
+      for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
+      expect(s.isGrounded(a)).toBe(true);expect(s.isGrounded(b)).toBe(true);
       s.stepOnline(.01,new Map([[a.id,{...IDLE_INPUT,yaw,pitch,shoot:true,scoped:true}]]));
+      expect(s.shots.find(shot=>shot.shooterId===a.id)?.hitId).toBe(b.id);
       expect(b.alive).toBe(false);expect(a.kills).toBe(1);
     }
   });
