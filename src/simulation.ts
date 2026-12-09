@@ -1,7 +1,7 @@
 import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
 /** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; finish?: 'command' | 'research' | 'warehouse' | 'trim' | 'roof' | 'beacon' | 'beaconBand' | 'lantern' | 'balcony' | 'accent'; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; finish?: 'command' | 'research' | 'warehouse' | 'trim' | 'roof' | 'beacon' | 'beaconBand' | 'lantern' | 'balcony' | 'accent' | 'brick' | 'timber' | 'bluePanel' | 'sandPanel' | 'roofTile'; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
 export interface Crystal { id: number; x: number; z: number }
 export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
@@ -35,7 +35,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '14';
+export const ARENA_MAP_VERSION = '15';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -235,13 +235,13 @@ export function groundShelterSites(existing:readonly Obstacle[]):ShelterSite[]{
 
 export const STOREY_HEIGHT=4.2;
 export const BUILDING_SITES=[
-  {id:'command',x:-70,z:-70,width:32,depth:32,storeys:4,axis:'x',start:6.5,dir:1,interior:true},
-  {id:'research',x:70,z:-70,width:32,depth:32,storeys:4,axis:'z',start:19,dir:-1,interior:false},
-  {id:'warehouse',x:-70,z:70,width:32,depth:32,storeys:4,axis:'z',start:5,dir:1,interior:false},
-  {id:'command',x:70,z:70,width:32,depth:32,storeys:4,axis:'x',start:18,dir:-1,interior:true},
+  {id:'command',x:-66,z:-66,width:40,depth:40,storeys:4,axis:'x',start:6.5,dir:1,interior:true},
+  {id:'research',x:66,z:-66,width:40,depth:40,storeys:4,axis:'z',start:19,dir:-1,interior:false},
+  {id:'warehouse',x:-66,z:66,width:40,depth:40,storeys:4,axis:'z',start:5,dir:1,interior:false},
+  {id:'command',x:66,z:66,width:40,depth:40,storeys:4,axis:'x',start:18,dir:-1,interior:true},
 ] as const;
 export type BuildingSite=typeof BUILDING_SITES[number];
-export function buildingSize(level:number):number{return 32-3*level;}
+export function buildingSize(level:number):number{return 40-3*level;}
 export function buildingPoint(site:BuildingSite,u:number,v:number){
   return {x:Math.sign(site.x)*(86-u),z:Math.sign(site.z)*(86-v)};
 }
@@ -282,6 +282,13 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
   for(let n=0;n<site.storeys;n++){
     const q=buildingSize(n),y=n*STOREY_HEIGHT,top=(n+1)*STOREY_HEIGHT;
     add(.25,q/2,.5,q,y,top,'concrete');
+    // Differentiated real building massing: base plinths and interior
+    // cover rooms. Keep main entrance, stairs and their landing corridors open.
+    if(n===0){
+      const skin=site.id==='warehouse'?'brick':site.id==='research'?'bluePanel':'sandPanel';
+      add(1.05,q/2,1.1,q-2,y,y+1.05,'concrete',skin);
+      add(q/2,1.05,q-2,1.1,y,y+1.05,'concrete',skin);
+    }
     add(q/2,.25,q-.5,.5,y,top,'concrete');
     // One main ground entrance per building, with a second service door
     // only on exterior-stair sites. Upper stair landing doors remain usable.
@@ -318,12 +325,23 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     face(other,q+2.4,q/2,q,.2,top,top+.9,'metal','trim');
     for(const along of [1,q-1])face(other,q+.25,along,.65,.65,y,top,'metal','accent');
     if(!site.interior)add(q*.42,q*.42,1,1,y,y+1.15,'concrete','trim');
+    // Each facility gets an actual interior partition cluster with a wide
+    // gap. Kept in the rear half, away from the preserved stairs and approach.
+    const roomNormal=q-9,roomAlong=site.dir===1?q-6:6;
+    face(site.axis,roomNormal,roomAlong,6,.55,y,y+3.25,'concrete',site.id==='warehouse'?'brick':'bluePanel');
+    face(other,roomAlong-3,roomNormal-2,4,.55,y,y+3.25,'concrete','timber');
+    face(site.axis,roomNormal-4,roomAlong+1,2.6,1.4,y,y+1.15,'metal','trim');
     out.push(...buildingStairs(site,n));
   }
   const q=buildingSize(3),y=4*STOREY_HEIGHT;
   const plant=site.interior?q*.76:q*.35;
   add(plant,plant,4,3,y,y+1.6,'metal','accent');
   add(plant,plant,3.4,2.4,y+1.6,y+1.9,'metal','roof');
+  // A larger rooftop penthouse, split from the stair well. The decorative
+  // pitched roof rests on this collision hull and is not a walkable claim.
+  const hut={u:q-5,v:5};
+  add(hut.u,hut.v,6,6,y,y+3.3,'concrete',site.id==='warehouse'?'brick':'sandPanel');
+  add(hut.u,hut.v,6.4,6.4,y+3.3,y+3.65,'metal','roofTile');
   return out;
 }
 export const LIGHTHOUSE={x:58,z:-18,deck:28.8,shaftHalf:4.8,ladderX:60.8,ladderZ:-18} as const;
@@ -362,13 +380,13 @@ export function glacierGround():Obstacle[]{
   const out:Obstacle[]=[];
   const add=(x:number,z:number,w:number,d:number,lo:number,hi:number,kind:NonNullable<Obstacle['kind']>)=>out.push(part(x,z,w,d,lo,hi,kind));
   // NW glacier cave: real tunnel, open at both ends, with stepped side ridges.
-  for(const x of [-49,-37]){
-    add(x,-43,4,22,0,6.8,'terrace');
-    add(x+(x< -43?-3:3),-43,3,19,0,3.4,'terrace');
-    add(x+(x< -43?-5:5),-43,2,15,0,1.0,'terrace');
+  for(const x of [-40,-28]){
+    add(x,-39,4,22,0,6.8,'terrace');
+    add(x+(x< -34?-3:3),-39,3,19,0,3.4,'terrace');
+    add(x+(x< -34?-5:5),-39,2,15,0,1.0,'terrace');
   }
-  add(-43,-43,16,22,5.2,6.8,'terrace');
-  add(-43,-43,11,16,6.8,8.3,'terrace');
+  add(-34,-39,16,22,5.2,6.8,'terrace');
+  add(-34,-39,11,16,6.8,8.3,'terrace');
   // Four corner facilities replace the previous scattered buildings.
   for(const site of BUILDING_SITES)out.push(...largeBuilding(site));
   out.push(...lighthouse());
@@ -380,7 +398,7 @@ export function glacierGround():Obstacle[]{
   }
   for(const x of [-29,29])add(x,0,5,11,0,.55,'metal');
   // SW snow ridge: nested, offset shelves and a saddle, no invisible slope.
-  for(const [x,z] of [[-42,41],[-30,47]]){
+  for(const [x,z] of [[-35,35],[-23,41]]){
     add(x,z,16,16,0,.8,'terrace');
     add(x,z,12,12,0,2.6,'terrace');
     add(x,z,7,7,0,4.5,'terrace');

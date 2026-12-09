@@ -36,7 +36,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('14');
+    expect(ARENA_MAP_VERSION).toBe('15');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -68,9 +68,9 @@ describe('map 8 floating islands and ground districts',()=>{
     expect(s.obstacles.length).toBeLessThan(950);
   });
   it('has a genuinely open glacier tunnel, with a solid ceiling and two open ends',()=>{
-    const boxes=glacierGround(),o={x:-43,y:1.72,z:-43};
+    const boxes=glacierGround(),o={x:-34,y:1.72,z:-39};
     expect(Math.min(...boxes.map(b=>rayObstacle(o,{x:0,y:1,z:0},b)))).toBeCloseTo(3.48);
-    expect(boxes.filter(b=>b.x>=-51&&b.x<=-35&&b.z===-43).every(b=>rayObstacle(o,{x:0,y:0,z:1},b)===Infinity&&rayObstacle(o,{x:0,y:0,z:-1},b)===Infinity)).toBe(true);
+    expect(boxes.filter(b=>b.x>=-42&&b.x<=-26&&b.z===-39).every(b=>rayObstacle(o,{x:0,y:0,z:1},b)===Infinity&&rayObstacle(o,{x:0,y:0,z:-1},b)===Infinity)).toBe(true);
   });
 });
 
@@ -87,6 +87,8 @@ describe('four corner forts and lighthouse',()=>{
   it('keeps four forts attached with decreasing footprints and varied stair orientations',()=>{
     const s=new Simulation(9,true);
     expect(BUILDING_SITES.map(b=>b.storeys)).toEqual([4,4,4,4]);
+    expect(BUILDING_SITES.every(b=>b.width===40&&b.depth===40)).toBe(true);
+    expect([0,1,2,3].map(buildingSize)).toEqual([40,37,34,31]);
     expect(new Set(BUILDING_SITES.map(b=>b.axis+':'+b.dir+':'+b.start)).size).toBe(4);
     for(const b of BUILDING_SITES){
       expect(Math.abs(b.x)+b.width/2).toBe(86);
