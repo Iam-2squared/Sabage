@@ -25,7 +25,7 @@ function boot() {
   const presentation=new OnlinePresentation();
   let lastSnapshot = 0, nextSend=0;
   let connecting=false;
-  let lobbyTimer:ReturnType<typeof setInterval>|undefined,lobbyGeneration=0,lobbyLoading=false,lobbyNames:string[]=[],lobbyPage=0;
+  let lobbyTimer:ReturnType<typeof setInterval>|undefined,lobbyGeneration=0,lobbyLoading=false,lobbyNames:string[]=[];
   const lobbyPanel=element('lobby-social'),lobbyList=element('lobby-names');
   const lobbyCount=element('lobby-count'),lobbyStatus=element('lobby-status');
   const lobbyChatLog=element('lobby-chat-log'),lobbyChatStatus=element('lobby-chat-status');
@@ -39,21 +39,21 @@ function boot() {
     list.scrollTop=list.scrollHeight;
   }
   function renderLobbyChat(history:ChatMessage[],status=''){
+    history=history.slice(-1);
     const key=JSON.stringify(history);
     if(key!==lobbyChatKey){lobbyChatKey=key;fillChatList(lobbyChatLog,history);}
     lobbyChatStatus.textContent=status||(history.length?'':'まだ発言はありません');
   }
   function renderLobbyNames(){
-    const pages=Math.max(1,Math.ceil(lobbyNames.length/5));lobbyPage=Math.min(lobbyPage,pages-1);
+    const scroll=lobbyList.scrollTop;
     lobbyList.replaceChildren();
-    for(const name of lobbyNames.slice(lobbyPage*5,(lobbyPage+1)*5)){
-      const li=document.createElement('li');li.textContent=name;lobbyList.append(li);
+    for(const name of lobbyNames){
+      const li=document.createElement('li');li.textContent=name;li.title=name;lobbyList.append(li);
     }
-    element('lobby-pages').hidden=pages<=1;element('lobby-page').textContent=(lobbyPage+1)+' / '+pages;
-    element<HTMLButtonElement>('lobby-prev').disabled=lobbyPage===0;element<HTMLButtonElement>('lobby-next').disabled=lobbyPage>=pages-1;
+    lobbyList.scrollTop=scroll;
   }
   function stopLobbyPresence(){
-    if(lobbyTimer!==undefined)clearInterval(lobbyTimer);lobbyTimer=undefined;lobbyGeneration++;lobbyLoading=false;lobbyNames=[];lobbyPage=0;
+    if(lobbyTimer!==undefined)clearInterval(lobbyTimer);lobbyTimer=undefined;lobbyGeneration++;lobbyLoading=false;lobbyNames=[];
     lobbyPanel.hidden=true;lobbyCount.textContent='—';lobbyStatus.textContent='取得中…';renderLobbyNames();renderLobbyChat([],'取得中…');
   }
   async function refreshLobby(){
@@ -73,8 +73,6 @@ function boot() {
     lobbyPanel.hidden=false;
     if(lobbyTimer===undefined){void refreshLobby();lobbyTimer=setInterval(()=>void refreshLobby(),3000);}
   }
-  element('lobby-prev').addEventListener('click',()=>{if(lobbyPage>0){lobbyPage--;renderLobbyNames();}});
-  element('lobby-next').addEventListener('click',()=>{if((lobbyPage+1)*5<lobbyNames.length){lobbyPage++;renderLobbyNames();}});
   let ranking:RankingEntry[]=[];
   let rankingKey='';
   const playersToggle=element<HTMLButtonElement>('players-toggle');

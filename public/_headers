@@ -6,10 +6,13 @@
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://sabage.yosuke-gw.workers.dev; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 
 /
-  Cache-Control: no-cache
+  Cache-Control: no-store, max-age=0, must-revalidate
 
 /index.html
-  Cache-Control: no-cache
+  Cache-Control: no-store, max-age=0, must-revalidate
+
+/boot-watch.js
+  Cache-Control: no-store, max-age=0, must-revalidate
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

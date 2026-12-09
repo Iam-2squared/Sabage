@@ -5,9 +5,9 @@ test.describe('online player presence',()=>{
   test('shows only connected authenticated display names and updates without firing',async({page})=>{
     const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/api/session',route=>route.fulfill({json:{member:{name:'Me'}}}));
-    let lobbyRequests=0,lobbyChat=[{id:1,name:'雪',text:'<b>hello</b>'}];
+    let lobbyRequests=0,lobbyChat=[{id:1,name:'雪',text:'<b>hello</b>'}],lobbyNames=['雪 <b>Lobby</b>','Another player'];
     let arenaConnections=0;
-    await page.route('**/api/presence',route=>{lobbyRequests++;return route.fulfill({json:{names:['雪 <b>Lobby</b>','Another player'],chat:lobbyChat}});});
+    await page.route('**/api/presence',route=>{lobbyRequests++;return route.fulfill({json:{names:lobbyNames,chat:lobbyChat}});});
     const actor=(id:number,name:string,alive=true)=>({id,displayName:name,isPlayer:id===1,x:id*3,y:0,z:0,vy:0,yaw:0,hp:100,shield:0,shotsFired:0,kills:0,alive});
     let seq=0;
     let sendChat:(messages:any[])=>void=()=>{};
@@ -46,8 +46,23 @@ test.describe('online player presence',()=>{
     }
     await page.setViewportSize({width:844,height:390});
     lobbyChat=Array.from({length:4},(_,i)=>({id:i+2,name:'Lobby',text:'new '+i}));
-    await expect(page.locator('#lobby-chat-log li')).toHaveCount(4);
+    await expect(page.locator('#lobby-chat-log li')).toHaveCount(1);
     await expect(page.locator('#lobby-chat-log li').last()).toContainText('new 3');
+    lobbyNames=Array.from({length:20},(_,i)=>'Player '+(i+1));
+    await expect(page.locator('#lobby-names li')).toHaveCount(20);
+    await expect(page.locator('#lobby-count')).toHaveText('20');
+    for(const [width,height] of [[844,390],[390,674],[390,844],[320,480]]){
+      await page.setViewportSize({width,height});
+      const start=(await page.locator('#start').boundingBox())!,title=(await page.locator('#start-screen h1').boundingBox())!,chat=(await page.locator('#lobby-chat').boundingBox())!,members=(await page.locator('#lobby-presence').boundingBox())!;
+      expect(members.y+members.height).toBeLessThanOrEqual(height+1);
+      if(width<height){
+        expect(start.y).toBeGreaterThan(height*.44);
+        expect(title.y+title.height).toBeLessThan(start.y);
+        expect(start.y+start.height).toBeLessThanOrEqual(chat.y);
+        expect(chat.y+chat.height).toBeLessThanOrEqual(members.y);
+      }
+    }
+    await page.setViewportSize({width:844,height:390});
     expect(lobbyRequests).toBeGreaterThanOrEqual(2);expect(arenaConnections).toBe(0);
     await page.locator('#start').tap();
     await expect(page.locator('#lobby-presence')).toBeHidden();
