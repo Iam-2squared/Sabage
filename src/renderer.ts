@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, type Actor } from './simulation';
+import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
@@ -219,8 +219,14 @@ export class GameRenderer {
     this.scenery.add(boxes,caps);
     if(manufactured.length){
       const palette={concrete:0x8e9daa,metal:0x425b70,container:0x985a46,beam:0x9e8660,platform:0x6e8799,shelter:0xdceef0};
-      const finishes={command:0x8295a8,research:0xb4c8cf,warehouse:0x657582,trim:0x384e61,roof:0xbacdd8,beacon:0xd5e5ee,beaconBand:0x8e4540,lantern:0xe3bd65};
+      const finishes={command:0x8295a8,research:0xb4c8cf,warehouse:0x657582,trim:0x384e61,roof:0xbacdd8,beacon:0xd5e5ee,beaconBand:0x8e4540,lantern:0xe3bd65,balcony:0x9aaebf,accent:0x56768a};
       this.scenery.add(new THREE.Mesh(solidSurface(manufactured,o=>o.finish?finishes[o.finish]:palette[o.kind as keyof typeof palette],sim.online?'industrial':'legacy'),new THREE.MeshLambertMaterial({vertexColors:true,map:sim.online?this.industrialTexture:null})));
+      if(sim.online){
+        const l=LIGHTHOUSE,parts=[];
+        for(const z of [-.85,.85])parts.push({x:l.ladderX+.95,z:l.z+z,width:.13,depth:.13,bottom:0,height:l.deck+.75});
+        for(let y=.3;y<l.deck+.5;y+=.4)parts.push({x:l.ladderX+.95,z:l.z,width:.15,depth:1.7,bottom:y-.07,height:y+.07});
+        this.scenery.add(new THREE.Mesh(solidSurface(parts,()=>0xe4b866,'industrial'),new THREE.MeshLambertMaterial({vertexColors:true})));
+      }
       const roofs=manufactured.filter(o=>o.finish==='roof').map(o=>({...o,width:o.width-.2,depth:o.depth-.2,bottom:o.height+.004,height:o.height+.05}));
       if(roofs.length)this.scenery.add(new THREE.Mesh(solidSurface(roofs,()=>0xe4eff5,'snow'),new THREE.MeshLambertMaterial({vertexColors:true,map:this.snowTexture})));
     }
