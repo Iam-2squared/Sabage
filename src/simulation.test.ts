@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BODY_DAMAGE, HEAD_DAMAGE, IDLE_INPUT, INITIAL_RADIUS, MATCH_SECONDS,
+  BODY_DAMAGE, HEAD_DAMAGE, BODY_HEIGHT, BODY_RADIUS, IDLE_INPUT, INITIAL_RADIUS, MATCH_SECONDS,
   Simulation, circleTouchesObstacle, direction, rayObstacle, raySphere,
 } from './simulation';
 
@@ -30,7 +30,7 @@ describe('snowball and cover intersections', () => {
     expect(sim.trace({ x: 0, y: 0.65, z: 0 }, direction(0), 0).actor?.id).toBe(1);
     expect(sim.trace({ x: 0, y: 1.83, z: 0 }, direction(0), 0).headshot).toBe(false);
     expect(sim.trace({ x: 0, y: 2.60, z: 0 }, direction(0), 0).headshot).toBe(true);
-    expect(sim.trace({ x: 0, y: 3, z: 0 }, direction(0), 0).actor).toBeNull();
+    expect(sim.trace({ x: 0, y: BODY_HEIGHT+.1, z: 0 }, direction(0), 0).actor).toBeNull();
   });
   it('uses the wider round body, larger head and no hit on hat or twig arms',()=>{
     const sim=duel();
@@ -214,7 +214,7 @@ describe('shield, climbing and recoil', () => {
     sim.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(sim.player.z).toBeCloseTo(0.24);
     const stopped = duel();
-    stopped.obstacles=[{x:0,z:1.15,width:4,depth:1,height:3}];
+    stopped.obstacles=[{x:0,z:BODY_RADIUS+.52,width:4,depth:1,height:3}];
     stopped.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(stopped.player.z).toBeLessThanOrEqual(0.021);
     expect(circleTouchesObstacle(stopped.player.x,stopped.player.z,0.74,stopped.obstacles[0])).toBe(false);
