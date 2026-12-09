@@ -1,0 +1,61 @@
+import {describe,it,expect} from 'vitest';
+import * as THREE from 'three';
+import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry} from './scenery-geometry';
+import {Simulation,SNOWBALLS,rayObstacle,shelter} from './simulation';
+
+function area(g:THREE.BufferGeometry){
+  const p=g.getAttribute('position');let sum=0;
+  for(let i=0;i<p.count;i+=3){
+    const a=new THREE.Vector3().fromBufferAttribute(p,i),b=new THREE.Vector3().fromBufferAttribute(p,i+1),c=new THREE.Vector3().fromBufferAttribute(p,i+2);
+    sum+=b.sub(a).cross(c.sub(a)).length()/2;
+  }
+  return sum;
+}
+describe('visual geometry',()=>{
+  it('removes shared and overlapping coplanar faces without moving collision boundaries',()=>{
+    const boxes=[{x:0,z:0,width:2,depth:2,height:2},{x:1,z:0,width:2,depth:2,height:2}];
+    const g=solidSurface(boxes,()=>0xffffff);
+    expect(area(g)).toBeCloseTo(32);
+    const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    const ray=new THREE.Raycaster(new THREE.Vector3(.35,.73,-5),new THREE.Vector3(0,0,1));
+    const hits=ray.intersectObject(mesh);
+    expect(hits).toHaveLength(2);expect(hits[0].distance).toBe(4);expect(hits[1].distance).toBe(6);
+    const duplicate=solidSurface([boxes[0],boxes[0]],()=>0xffffff);
+    expect(area(duplicate)).toBeCloseTo(24);
+    const adjacent=solidSurface([boxes[0],{...boxes[0],x:2}],()=>0xffffff);
+    expect(area(adjacent)).toBeCloseTo(40);
+  });
+  it('renders a single perimeter face through the real overlapping ice seams',()=>{
+    const ice=new Simulation(1,true).obstacles.filter(b=>b.kind==='ice');
+    const mesh=new THREE.Mesh(solidSurface(ice,()=>0xffffff),new THREE.MeshBasicMaterial());
+    for(const z of [-80,-64,-48,-32,-16,0,16,32,48,64,80]){
+      const origin=new THREE.Vector3(0,10.123,z+.047);
+      const d=new THREE.Vector3(-1,0,0);
+      const hits=new THREE.Raycaster(origin,d).intersectObject(mesh);
+      expect(hits).toHaveLength(1);
+      expect(hits[0].distance).toBeCloseTo(Math.min(...ice.map(b=>rayObstacle(origin,d,b))));
+    }
+  });
+  it('builds one continuous snow body while retaining three original hit spheres',()=>{
+    const g=snowmanGeometry();g.computeBoundingBox();
+    expect(g.boundingBox!.min.y).toBeCloseTo(0);expect(g.boundingBox!.max.y).toBeCloseTo(2.73);
+    expect(g.boundingBox!.max.x).toBeLessThan(.70);
+    expect(SNOWBALLS.map(b=>[b.y,b.radius,b.head])).toEqual([[.65,.65,false],[1.62,.5,false],[2.38,.35,true]]);
+    expect(g.getAttribute('position').count).toBeLessThan(900);
+  });
+  it('leaves a real shelter doorway and covered interior with smooth roof',()=>{
+    const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+    const walls=new THREE.Mesh(shelterWallGeometry(),material),roof=new THREE.Mesh(shelterRoofGeometry(),material);
+    const site={x:0,y:0,z:0,facing:0 as const},parts=shelter(site);
+    for(const [origin,dir,open] of [
+      [new THREE.Vector3(0,1.72,0),new THREE.Vector3(0,0,1),true],
+      [new THREE.Vector3(0,1.72,0),new THREE.Vector3(0,0,-1),false],
+      [new THREE.Vector3(0,1.72,0),new THREE.Vector3(0,1,0),false]
+    ] as const){
+      const hits=new THREE.Raycaster(origin,dir).intersectObjects([walls,roof]);
+      expect(hits.length===0).toBe(open);
+      if(!open)expect(hits[0].distance).toBeCloseTo(Math.min(...parts.map(b=>rayObstacle(origin,dir,b))),1);
+    }
+    roof.geometry.computeBoundingBox();expect(roof.geometry.boundingBox!.max.y).toBeCloseTo(5.5);
+  });
+});

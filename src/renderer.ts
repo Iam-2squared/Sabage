@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Simulation, SNOWBALLS, MAX_CRYSTALS, rayObstacle, isArtificial, type Actor } from './simulation';
+import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, type Actor } from './simulation';
+import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -62,7 +63,7 @@ export class GameRenderer {
   private readonly anchor = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
   private readonly observer: ResizeObserver;
-  private readonly snowGeometry = new THREE.SphereGeometry(1, 12, 8);
+  private readonly snowGeometry = snowmanGeometry();
   private readonly scarfGeometry = new THREE.TorusGeometry(0.32, 0.065, 4, 12);
   private readonly eyeGeometry = new THREE.SphereGeometry(0.045, 5, 4);
   private readonly gunGeometry = new THREE.BoxGeometry(0.14, 0.14, 0.7);
@@ -146,12 +147,7 @@ export class GameRenderer {
 
   private createActor(isPlayer: boolean): THREE.Group {
     const group = new THREE.Group();
-    for (const ball of SNOWBALLS) {
-      const mesh = new THREE.Mesh(this.snowGeometry, this.snow);
-      mesh.position.y = ball.y;
-      mesh.scale.setScalar(ball.radius);
-      group.add(mesh);
-    }
+    group.add(new THREE.Mesh(this.snowGeometry, this.snow));
     const accent = isPlayer ? this.playerAccent : this.enemyAccent;
     const scarf = new THREE.Mesh(this.scarfGeometry, accent);
     scarf.rotation.x = Math.PI / 2;
@@ -201,48 +197,41 @@ export class GameRenderer {
       }
       this.scenery.remove(child);
     }
-    // Two instanced draws for the full field, instead of two draws per obstacle.
+    // Exterior-only static meshes eliminate overlapping coplanar wall faces.
+    // Retain the same collision boxes and one draw per material.
     const colors = [0x5d8186, 0x708b8b, 0x476d78];
-    const ice = sim.obstacles.filter(o=>o.kind==='ice');
+    const ice=sim.obstacles.filter(o=>o.kind==='ice');
     const cover=sim.obstacles.filter(o=>o.kind!=='ice'&&!isArtificial(o));
-    const manufactured=sim.obstacles.filter(isArtificial);
-    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff,map:this.iceTexture}),cover.length);
-    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed,map:this.snowTexture}),cover.length);
-    const pose = new THREE.Object3D();
-    cover.forEach((o,i)=>{
-      const bottom=o.bottom??0;
-      pose.position.set(o.x,(bottom+o.height)/2,o.z);pose.scale.set(o.width,o.height-bottom,o.depth);pose.updateMatrix();
-      boxes.setMatrixAt(i,pose.matrix);
-      const color = o.kind==='floating' ? (o.width>6?0x57bbd5:0x71b3cf) : o.kind==='terrace' ? (o.height>=8?0x537d92:0x7095a3) : o.height>=4.4 ? 0x3d6473 : o.height<=1.1 ? 0x87a6a4 : colors[i%colors.length];
-      boxes.setColorAt(i,new THREE.Color(color));
-      pose.position.set(o.x,o.height+0.045,o.z);pose.scale.set(o.width+0.06,0.12,o.depth+0.06);pose.updateMatrix();
-      caps.setMatrixAt(i,pose.matrix);
-    });
-    boxes.instanceMatrix.needsUpdate=true;caps.instanceMatrix.needsUpdate=true;
-    boxes.computeBoundingSphere();caps.computeBoundingSphere();
+    const manufactured=sim.obstacles.filter(o=>isArtificial(o)&&(o.kind!=='shelter'||o.height<=(o.bottom??0)+.56&&[16,28,40].includes(o.height)));
+    const pose=new THREE.Object3D();
+    const boxes=new THREE.Mesh(solidSurface(cover,(o,i)=>o.kind==='floating'?(o.width>6?0x57bbd5:0x71b3cf):o.kind==='terrace'?(o.height>=8?0x537d92:0x7095a3):o.height>=4.4?0x3d6473:o.height<=1.1?0x87a6a4:colors[i%colors.length]),new THREE.MeshLambertMaterial({vertexColors:true,map:this.iceTexture}));
+    const capBoxes=cover.map(o=>({...o,width:o.width+.06,depth:o.depth+.06,bottom:o.height-.015,height:o.height+.105}));
+    const caps=new THREE.Mesh(solidSurface(capBoxes,()=>0xe6f3ed),new THREE.MeshLambertMaterial({vertexColors:true,map:this.snowTexture}));
     this.scenery.add(boxes,caps);
-    // One extra static instanced draw for every artificial component, including
-    // the thin beams. No snow cap or invisible floor extends their solid bounds.
     if(manufactured.length){
-      const pieces=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),manufactured.length);
       const palette={concrete:0xa1a6aa,metal:0x384852,container:0xa44f35,beam:0xe4aa45,platform:0x657c88,shelter:0xdceef0};
-      manufactured.forEach((o,i)=>{
-        const bottom=o.bottom??0;
-        pose.position.set(o.x,(bottom+o.height)/2,o.z);pose.scale.set(o.width,o.height-bottom,o.depth);pose.updateMatrix();
-        pieces.setMatrixAt(i,pose.matrix);
-        pieces.setColorAt(i,new THREE.Color(palette[o.kind as keyof typeof palette]));
+      this.scenery.add(new THREE.Mesh(solidSurface(manufactured,o=>palette[o.kind as keyof typeof palette]),new THREE.MeshLambertMaterial({vertexColors:true})));
+    }
+    if(sim.online&&sim.obstacles.some(o=>o.kind==='shelter')){
+      const sites=[...groundShelterSites(sim.obstacles.filter(o=>o.kind!=='shelter')),...upperShelterSites()];
+      const material=new THREE.MeshLambertMaterial({color:0xe8f3f4,map:this.snowTexture});
+      const walls=new THREE.InstancedMesh(shelterWallGeometry(),material,sites.length);
+      // Separate material instance so scenery disposal remains simple.
+      const domes=new THREE.InstancedMesh(shelterRoofGeometry(),material.clone(),sites.length);
+      sites.forEach((site,i)=>{
+        pose.position.set(site.x,site.y,site.z);pose.rotation.set(0,site.facing*Math.PI/2,0);pose.scale.set(1,1,1);pose.updateMatrix();
+        walls.setMatrixAt(i,pose.matrix);domes.setMatrixAt(i,pose.matrix);
       });
-      pieces.instanceMatrix.needsUpdate=true;pieces.computeBoundingSphere();this.scenery.add(pieces);
+      for(const mesh of [walls,domes]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();this.scenery.add(mesh);}
     }
     if(ice.length){
-      const iceMaterial=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,map:this.iceTexture});
-      const walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),iceMaterial,ice.length);
+      const iceMaterial=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,map:this.iceTexture});
+      const iceColors=[0x79bed8,0x9ad7ea,0x6caac9,0xb5e1ee];
+      const walls=new THREE.Mesh(solidSurface(ice,(_,i)=>iceColors[i%4]),iceMaterial);
+      this.scenery.add(walls);
       const peaks=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,map:this.iceTexture}),ice.length*2);
       const facets=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,map:this.iceTexture}),ice.length);
-      const iceColors=[0x79bed8,0x9ad7ea,0x6caac9,0xb5e1ee];
       ice.forEach((o,i)=>{
-        pose.rotation.set(0,0,0);pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
-        walls.setMatrixAt(i,pose.matrix);walls.setColorAt(i,new THREE.Color(iceColors[i%4]));
         const alongZ=o.depth>o.width;
         for(let j=0;j<2;j++){
           const h=8+((i*3+j*5)%10),off=(j-.5)*7;
@@ -254,7 +243,7 @@ export class GameRenderer {
         pose.position.set(o.x,o.height*.57,o.z);pose.rotation.set(i*.21,i*.63,i*.17);pose.scale.set(o.width*.45,o.height*.42,o.depth*.45);pose.updateMatrix();
         facets.setMatrixAt(i,pose.matrix);facets.setColorAt(i,new THREE.Color(0xb3e4ef));
       });
-      for(const mesh of [walls,peaks,facets]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();this.scenery.add(mesh);}
+      for(const mesh of [peaks,facets]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();this.scenery.add(mesh);}
     }
   }
 
