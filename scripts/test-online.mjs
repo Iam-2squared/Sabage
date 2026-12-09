@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as pathJoin } from 'node:path';
 const runtime=mkdtempSync(pathJoin(tmpdir(),'sabage-mf-'));
@@ -30,6 +30,7 @@ export default {async fetch(req,env){
 const mf=new Miniflare({workers:[
   {name:'sabage',modules:true,scriptPath:'.cloudflare/output/v1/workers/default/bundle/index.js',
   compatibilityDate:'2026-07-30',durableObjects:{ARENA:{className:'Arena',useSQLite:true}},
+  d1Databases:{ANALYTICS:'sabage-analytics-local'},
   bindings:{KGS_SABAGE_INTEGRATION_SECRET:secret,SABAGE_SYNTHETIC_TEST:'1'},
   serviceBindings:{ASSETS:'kgs-mock',KGS_IDENTITY:'kgs-mock'}},
   {name:'kgs-mock',modules:true,script:mockCode,compatibilityDate:'2026-07-30',bindings:{SECRET:secret}}
@@ -56,6 +57,15 @@ async function until(check,label){
 }
 const idle={moveX:0,moveZ:0,yaw:0,pitch:0,shoot:false,sprint:false,jump:false,scoped:true};
 try{
+  const db=await mf.getD1Database('ANALYTICS','sabage');
+  const schema=readFileSync('analytics/schema.sql','utf8').split(';').map(s=>s.trim()).filter(Boolean);
+  await db.batch(schema.map(s=>db.prepare(s)));
+  const stats=()=>db.prepare('SELECT * FROM analytics_summary').first();
+  const waitStats=async(check,label)=>{
+    const start=Date.now();while(Date.now()-start<8000){const s=await stats();if(check(s))return s;await delay(100);}
+    throw Error('Analytics timeout: '+label+' '+JSON.stringify(await stats()));
+  };
+  assert.equal((await stats()).recorded_sessions,0);
   assert.equal((await dispatch('/api/session')).status,401);
   assert.equal((await dispatch('/api/presence')).status,401);
   assert.equal((await dispatch('/api/arena?map=7',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
@@ -64,10 +74,12 @@ try{
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,200);
   assert.equal((await dispatch('/api/arena?map=6',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,409);
   assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:[],chat:[]});
+  assert.equal((await stats()).recorded_sessions,0,'lobby visits do not count');
   const a=await join(c1),b=await join(c2);
   await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
   const presence=await dispatch('/api/presence',{headers:{Cookie:c1}});assert.equal(presence.status,200);assert.equal(presence.headers.get('Cache-Control'),'no-store');assert.deepEqual((await presence.json()).names.sort(),['Test 1','Test 2']);
   assert.equal((await dispatch('/api/presence',{headers:{Cookie:c1,'Sec-Fetch-Site':'cross-site'}})).status,403);
+  await waitStats(s=>s.recorded_sessions===2&&s.lifetime_unique_players===2&&s.peak_concurrent_players===2,'two players');
   assert.notEqual(a.snap.self,b.snap.self);
   assert.deepEqual(a.snap.killFeed,[]);assert.deepEqual(b.snap.killFeed,[]);
   for(const c of [a,b]){assert.equal(c.snap.actors.find(x=>x.id===a.snap.self).displayName,'Test 1');assert.equal(c.snap.actors.find(x=>x.id===b.snap.self).displayName,'Test 2');}
@@ -110,7 +122,13 @@ try{
   const again=await join(c1);await until(()=>again.snap?.actors.length===1,'reconnect');
   assert.equal(again.snap.actors[0].kills,0);
   assert.equal(again.snap.ranking.length,2);
+  await waitStats(s=>s.recorded_sessions===3&&s.lifetime_unique_players===2&&s.today_unique_players===2&&s.repeat_player_percent===50,'dedup reconnect');
   again.ws.close();
+  await waitStats(s=>s.total_play_hours>0,'duration');
+  const rows=(await db.prepare('SELECT * FROM play_sessions').all()).results;
+  assert.equal(new Set(rows.map(r=>r.player_key)).size,2);
+  assert.ok(rows.every(r=>!r.player_key.includes('synthetic')&&r.ended_ms>=r.started_ms));
+  assert.ok((await db.prepare('SELECT * FROM analytics_daily ORDER BY date_jst DESC LIMIT 1').first()).unique_players===2);
   const logout=await dispatch('/api/logout',{method:'POST',headers:{...headers,Cookie:c1},body:'{}'});assert.equal(logout.status,200);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,401);
   assert.equal((await dispatch('/api/arena?map=7',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,401);

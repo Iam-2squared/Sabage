@@ -1,11 +1,12 @@
 import {DurableObject} from 'cloudflare:workers';
 import {Simulation,IDLE_INPUT,ARENA_MAP_VERSION,type Actor,type PlayerInput} from '../src/simulation';
 import {CHAT_LIMIT,CHAT_INTERVAL,cleanChat,type ChatMessage} from '../src/chat';
+import {PlayAnalytics,type PlaySession} from './play-analytics';
 type Input=PlayerInput&{scoped?:boolean};
 type Member={id:string;name:string};
 type RankRow={member:string;name:string;kills:number};
-type Peer={ws:WebSocket;actor:Actor;member:Member;token:string;expires:number;last:number;lastMessage:number;lastChat:number;verifyAt:number;input:Input};
-type Env={ARENA:DurableObjectNamespace;ASSETS:Fetcher;KGS_IDENTITY:Fetcher;KGS_SABAGE_INTEGRATION_SECRET:string};
+type Peer={ws:WebSocket;actor:Actor;member:Member;token:string;expires:number;last:number;lastMessage:number;lastChat:number;verifyAt:number;input:Input;analytics?:PlaySession};
+type Env={ARENA:DurableObjectNamespace;ASSETS:Fetcher;KGS_IDENTITY:Fetcher;KGS_SABAGE_INTEGRATION_SECRET:string;ANALYTICS?:D1Database};
 const KGS='https://kgs01.yosuke-gw.workers.dev/api/integrations/sabage/';
 const cookieName='__Host-sabage_session';
 const tokenPattern=/^[A-Za-z0-9_-]{43}$/;
@@ -71,6 +72,7 @@ export class Arena extends DurableObject<Env>{
   private timer:ReturnType<typeof setInterval>|null=null;
   private lastTick=Date.now();private seq=0;
   private leaders:RankRow[]=[];
+  private analytics:PlayAnalytics;
   private chat:ChatMessage[]=[];private chatId=0;
   private sendChat(p:Peer,packet:unknown){try{p.ws.send(JSON.stringify(packet));}catch{this.remove(p);}}
   private receiveChat(p:Peer,value:unknown,now:number){
@@ -85,8 +87,9 @@ export class Arena extends DurableObject<Env>{
   }
   private refreshRanking(){this.leaders=this.ctx.storage.sql.exec<RankRow>('SELECT t.member,n.name,t.kills FROM totals t JOIN player_names n ON t.member=n.member ORDER BY t.kills DESC,t.member ASC LIMIT 5').toArray();}
   private saveName(member:Member){this.ctx.storage.sql.exec('INSERT INTO player_names(member,name) VALUES(?,?) ON CONFLICT(member) DO UPDATE SET name=excluded.name',member.id,member.name);this.refreshRanking();}
-  constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS player_names (member TEXT PRIMARY KEY,name TEXT NOT NULL)');this.refreshRanking();}
+  constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS player_names (member TEXT PRIMARY KEY,name TEXT NOT NULL)');this.refreshRanking();this.analytics=new PlayAnalytics(ctx,env.ANALYTICS);}
   async fetch(req:Request):Promise<Response>{
+    this.analytics.sync(Date.now());
     if(new URL(req.url).pathname==='/presence'&&req.method==='GET'){
       const now=Date.now();return json({names:[...this.peers.values()].filter(p=>p.expires>now&&p.ws.readyState===WebSocket.OPEN).map(p=>p.member.name),chat:this.chat});
     }
@@ -104,6 +107,7 @@ export class Arena extends DurableObject<Env>{
     const pair=new WebSocketPair(),client=pair[0],ws=pair[1];ws.accept();
     const now=Date.now(),peer:Peer={ws,actor,member,token:t,expires,last:now,lastMessage:0,lastChat:-Infinity,verifyAt:now+120000,input:{...IDLE_INPUT}};
     this.peers.set(member.id,peer);
+    peer.analytics=this.analytics.start(member.id,now,this.peers.size);
     ws.addEventListener('message',event=>{
       if(this.peers.get(member.id)!==peer)return;
       const now=Date.now();
@@ -121,7 +125,7 @@ export class Arena extends DurableObject<Env>{
     if(this.chat.length)this.sendChat(peer,{type:'chat',messages:this.chat});
     return new Response(null,{status:101,webSocket:client} as ResponseInit);
   }
-  private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size){this.chat=[];if(this.timer){clearInterval(this.timer);this.timer=null;}}}
+  private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.analytics.checkpoint(p.analytics,Math.min(p.last,p.expires),Date.now(),true);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size){this.chat=[];if(this.timer){clearInterval(this.timer);this.timer=null;}}}
   private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');if(p.member.name!==r.member.name)this.saveName(r.member);p.member=r.member;p.actor.displayName=r.member.name;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
   private snapshotBody(shots:unknown[]){
     return JSON.stringify({type:'snapshot',seq:this.seq,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,killFeed:this.sim.killFeed,shots}).slice(0,-1);
@@ -138,9 +142,11 @@ export class Arena extends DurableObject<Env>{
     const inputs=new Map<number,Input>(),previous=new Map<number,number>();
     for(const p of this.peers.values()){
       if(now-p.last>15000||p.expires<=now){this.remove(p,4003);continue;}
+      this.analytics.checkpoint(p.analytics,Math.min(p.last,p.expires),now);
       if(now>=p.verifyAt){p.verifyAt=now+120000;void this.recheck(p);}
       inputs.set(p.actor.id,now-p.last>350?{...IDLE_INPUT,yaw:p.actor.yaw}:p.input);previous.set(p.actor.id,p.actor.kills);
     }
+    this.analytics.sync(now);
     if(!this.peers.size)return;
     this.sim.stepOnline(dt,inputs);this.seq++;
     let changed=false;
