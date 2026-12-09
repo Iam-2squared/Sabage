@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
-import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround } from './scenery-geometry';
+import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -20,7 +20,7 @@ function surfaceTexture(kind:'snow'|'ice'|'ground'|'industrial'):THREE.DataTextu
     const ice=kind==='ice',metal=kind==='industrial';
     const rib=Math.pow(Math.max(0,Math.cos(u*12)),18);
     const seam=Math.pow(Math.max(0,Math.cos(v*2)),35);
-    const value=ice?220+drift*15+strata*12+noise*6-veins*38-hairline*13:metal?224+rib*20-seam*38+drift*5+noise*9:kind==='ground'?243+drift*3+noise*4:244+drift*4+noise*8;
+    const value=ice?225+drift*14+strata*10+noise*4-veins*26-hairline*8:metal?239+rib*3-seam*9+drift*3+noise*3:kind==='ground'?244+drift*4+noise*3:246+drift*4+noise*4;
     const i=(y*n+x)*4;
     data[i]=Math.max(0,Math.min(255,value-(ice?8:2)));
     data[i+1]=Math.max(0,Math.min(255,value+(ice?2:0)));
@@ -92,8 +92,8 @@ export class GameRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setClearColor(0xb7d9ee);
     this.scene.fog = new THREE.Fog(0xb7d9ee, 82, 185);
-    this.scene.add(new THREE.HemisphereLight(0xd9edff, 0x536e87, 1.65));
-    const sun = new THREE.DirectionalLight(0xfff3de, 2.1);
+    this.scene.add(new THREE.HemisphereLight(0xdcefff, 0x647f9c, 1.8));
+    const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
     sun.position.set(-30, 60, 25);
     this.scene.add(sun);
     this.scene.add(this.scenery);
@@ -198,7 +198,7 @@ export class GameRenderer {
       if (child instanceof THREE.Mesh) {
         child.geometry.dispose();
         const materials = Array.isArray(child.material) ? child.material : [child.material];
-        for (const material of materials) {if(child.name==='arena-contact-shadows'&&material instanceof THREE.MeshBasicMaterial)material.map?.dispose();material.dispose();}
+        for (const material of materials) {if((child.name==='arena-contact-shadows'||child.name==='arena-facility-signs')&&material instanceof THREE.MeshBasicMaterial)material.map?.dispose();material.dispose();}
         if (child instanceof THREE.InstancedMesh) child.dispose();
       }
       this.scenery.remove(child);
@@ -219,7 +219,7 @@ export class GameRenderer {
     this.scenery.add(boxes,caps);
     if(manufactured.length){
       const palette={concrete:0x8e9daa,metal:0x425b70,container:0x985a46,beam:0x9e8660,platform:0x6e8799,shelter:0xdceef0};
-      const finishes={command:0x8295a8,research:0xb4c8cf,warehouse:0x657582,trim:0x384e61,roof:0xbacdd8,beacon:0xd5e5ee,beaconBand:0x8e4540,lantern:0xe3bd65,balcony:0x9aaebf,accent:0x56768a};
+      const finishes={command:0x9eacb8,research:0xd0dce1,warehouse:0x788b9b,trim:0x334b61,roof:0xc3d7e4,beacon:0xdce8ed,beaconBand:0xb85a4d,lantern:0xf8ce76,balcony:0x8ca5b8,accent:0x456f89};
       this.scenery.add(new THREE.Mesh(solidSurface(manufactured,o=>o.finish?finishes[o.finish]:palette[o.kind as keyof typeof palette],sim.online?'industrial':'legacy'),new THREE.MeshLambertMaterial({vertexColors:true,map:sim.online?this.industrialTexture:null})));
       if(sim.online){
         const l=LIGHTHOUSE,parts=[];
@@ -243,6 +243,9 @@ export class GameRenderer {
       for(const mesh of [walls,domes]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();this.scenery.add(mesh);}
     }
     if(sim.online){
+      const art=new THREE.Mesh(arenaArt(),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));art.name='arena-art';this.scenery.add(art);
+      const signs=facilitySigns();const signMesh=new THREE.Mesh(signs.geometry,new THREE.MeshBasicMaterial({map:signs.texture,side:THREE.DoubleSide}));signMesh.name='arena-facility-signs';this.scenery.add(signMesh);
+      this.scenery.add(new THREE.Mesh(roofDetails(),new THREE.MeshLambertMaterial({vertexColors:true})));
       const terrain=snowGround();
       // Macro variation is vertex colour, not a large downloaded texture.
       const ground=new THREE.Mesh(terrain,new THREE.MeshLambertMaterial({vertexColors:true,map:this.groundTexture}));
@@ -268,8 +271,8 @@ export class GameRenderer {
       // the same flat ground. No reflection pass, animation or transparency.
       const points:number[]=[],indices:number[]=[],uv:number[]=[];
       for(let i=0;i<=24;i++){
-        const x=-86+i*172/24,z=2*Math.sin(x*.055);
-        points.push(x,.012,z-3.7,x,.012,z+3.7);uv.push(i*.5,0,i*.5,1);
+        const x=-86+i*172/24,z=2*Math.sin(x*.055),w=3.7+.65*Math.sin(i*1.71)+.32*Math.cos(i*.63);
+        points.push(x,.012,z-w,x,.012,z+w*.95);uv.push(i*.5,0,i*.5,1);
         if(i<24){const j=i*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);}
       }
       const ribbon=new THREE.BufferGeometry();
