@@ -25,3 +25,5 @@ Map 14: client/server share revised hit spheres and movement hull (radius .74m, 
 Map 15: larger shared fort hulls and room partitions; map 14 clients must reload. Retain the main entrance count, all 16 stair flights and two island tiers. Art meshes add no dynamic objects or real-time shadow passes. Mobile FPS remains unmeasured.
 
 Map 16: optional weapon field in client inputs, validated to assault/pump/sniper. Server owns damage, pellet count, range and cooldown; switching cannot reset cooldown. Replicated actor weapon drives static batched held models. Map 15 clients reload.
+
+Map 17: scope flag valid only with sniper; explicit firstPerson input keeps camera convergence aligned for other weapons. Shot weapon/impact metadata drives pooled visual effects; no extra network messages or simulation projectile objects. Map 16 clients reload.

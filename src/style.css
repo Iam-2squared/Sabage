@@ -327,3 +327,6 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 .spectating #weapon-bar{visibility:hidden;pointer-events:none}
 #arena-chat-log{font-size:9px;max-width:210px}
 @media(orientation:portrait){#battle-screen{--hud-left:max(8px,env(safe-area-inset-left));--hud-right:max(8px,env(safe-area-inset-right));--hud-bottom:max(156px,env(safe-area-inset-bottom));--slot:clamp(32px,10vw,44px)}}
+
+#scope[hidden]{display:none!important}
+#battle-screen:not(.spectating) #weapon-bar .weapon-slot{pointer-events:auto}
