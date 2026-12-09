@@ -35,8 +35,8 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '7';
-export const TIER_HEIGHTS=[0,16,28,40] as const;
+export const ARENA_MAP_VERSION = '8';
+export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
 const BODY_HEIGHT=2.73;
@@ -214,7 +214,6 @@ export function upperShelterSites():ShelterSite[]{
   for(const side of [-1,1] as const){
     const z=side===-1?-28:32,highZ=z+side*30;
     out.push({x:side*24,z:z+side*7,y:16,facing:side===-1?0:2},
-      {x:side*18,z:highZ-side*7,y:28,facing:side===-1?2:0},
       {x:side*53,z:highZ-side*18,y:40,facing:side===-1?3:1});
   }
   return out;
@@ -231,6 +230,81 @@ export function groundShelterSites(existing:readonly Obstacle[]):ShelterSite[]{
     }
   }
   return sites;
+}
+
+/** Map 8: six distinct ground districts, with broad lanes between them.
+ * All traversable surfaces and tunnel roofs are shared finite collision boxes.
+ * Reuse the existing material palette and avoid per-frame decorative physics. */
+export function glacierGround():Obstacle[]{
+  const out:Obstacle[]=[];
+  const add=(x:number,z:number,w:number,d:number,lo:number,hi:number,kind:NonNullable<Obstacle['kind']>)=>out.push(part(x,z,w,d,lo,hi,kind));
+  // NW glacier cave: real tunnel, open at both ends, with stepped side ridges.
+  for(const x of [-49,-37]){
+    add(x,-43,4,22,0,6.8,'terrace');
+    add(x+(x< -43?-3:3),-43,3,19,0,3.4,'terrace');
+    add(x+(x< -43?-5:5),-43,2,15,0,1.0,'terrace');
+  }
+  add(-43,-43,16,22,5.2,6.8,'terrace');
+  add(-43,-43,11,16,6.8,8.3,'terrace');
+  // NE research station: open building, roof and low stair access.
+  for(const x of [31,45])add(x,-45,.7,17,0,4.5,'concrete');
+  add(38,-53,14,.7,0,4.5,'concrete');
+  for(const x of [33.5,42.5])add(x,-37,5,.7,0,4.5,'concrete');
+  add(38,-37,4,.7,3.5,4.5,'metal');
+  add(38,-45,14.7,17.7,4.5,5,'metal');
+  for(let i=0;i<5;i++)add(49+i*2.6,-45,2.6,3,0,4.2-i*.85,'terrace');
+  // Central compound: two open sides, varied cover, clear cross-lanes.
+  add(-13,-13,11,.7,0,3.6,'concrete');
+  add(-18,-8,.7,10,0,3.6,'concrete');
+  add(-13,-8,11,10,3.6,4.1,'metal');
+  add(13,13,11,.7,0,3.6,'concrete');
+  add(18,8,.7,10,0,3.6,'concrete');
+  add(13,8,11,10,3.6,4.1,'metal');
+  for(const [x,z] of [[-23,3],[23,-3],[-6,23],[6,-23]])add(x,z,4,3,0,1.6,'dense');
+  // E/W frozen river banks: intermittent cover and two walkable crossings.
+  for(const x of [-61,-42,42,61]){
+    add(x,-5,8,2.5,0,.75,'terrace');
+    add(x,6,5,3,0,1.55,'terrace');
+  }
+  for(const x of [-29,29])add(x,0,5,11,0,.55,'metal');
+  // SW snow ridge: nested, offset shelves and a saddle, no invisible slope.
+  for(const [x,z] of [[-42,41],[-30,47]]){
+    add(x,z,16,16,0,.8,'terrace');
+    add(x,z,12,12,0,2.6,'terrace');
+    add(x,z,7,7,0,4.5,'terrace');
+    add(x,z,3,3,0,6.4,'terrace');
+  }
+  // SE industrial yard: cross-connected lanes between containers and gantry.
+  for(const [x,z] of [[35,38],[47,38],[35,51],[47,51]])add(x,z,6,3,0,2.7,'container');
+  for(const x of [35,47])for(const z of [40,49])add(x,z,.7,.7,0,5.4,'metal');
+  for(const z of [40,49])add(41,z,12.7,.7,5.4,6,'metal');
+  add(41,44.5,5,9.7,5.4,6,'metal');
+  // Low, irregular cover on outer lanes (keeps navigation and spawning open).
+  for(const [x,z,w,d,h] of [[-15,-65,8,4,2.1],[8,-67,4,6,1.5],[-13,66,5,7,2.4],[10,68,7,4,1.3],[-57,23,5,4,2.1],[57,-23,5,4,2.1],[-24,-72,6,3,1.3],[24,72,6,3,1.3]])add(x,z,w,d,0,h,'dense');
+  return out;
+}
+export const FLOATING_ISLANDS=[
+  {x:-24,z:-35,y:16,width:15,depth:17},
+  {x:0,z:2,y:16,width:18,depth:17},
+  {x:24,z:39,y:16,width:15,depth:17},
+  {x:-53,z:-40,y:40,width:15,depth:17},
+  {x:53,z:44,y:40,width:15,depth:17},
+] as const;
+/** Three solid, tapering courses per island: a snow-covered deck and
+ * progressively narrower blue ice underside. No moving bodies or extra physics. */
+export function floatingIslands():Obstacle[]{
+  const out:Obstacle[]=[];
+  for(const s of FLOATING_ISLANDS){
+    out.push(part(s.x,s.z,s.width,s.depth,s.y-2,s.y,'floating'),
+      part(s.x,s.z,s.width*.69,s.depth*.72,s.y-5,s.y-2,'floating'),
+      part(s.x,s.z,s.width*.36,s.depth*.40,s.y-8,s.y-5,'floating'));
+  }
+  return out;
+}
+export function floatingCover():Obstacle[]{
+  return [part(-5,4,2.5,4,16,18.1,'concrete'),part(5,-3,3,2.5,16,17.5,'container'),
+    part(-30,-40,2,3,16,17.5,'concrete'),part(30,44,2,3,16,17.5,'concrete'),
+    part(-48,-46,2.5,3,40,42,'container'),part(48,50,2.5,3,40,42,'container')];
 }
 
 export class Simulation {
@@ -290,21 +364,8 @@ export class Simulation {
       [-16, -47, 4, 4, 1.7], [35, -43, 3, 3, 1.6], [-47, 24, 4, 4, 2.3], [51, 24, 3, 4, 1.5],
       [-39, 40, 4, 3, 1.3], [47, 38, 4, 4, 2.1], [-53, -23, 4, 4, 1.5], [50, -21, 3, 3, 1.3],
     ];
-    // The online arena shares this exact static layout between Worker and browser.
-    // Solid stepped platforms (up to 5m), three-sided shelters, and scattered cover.
-    if (online) blocks.push(
-      [13,-54,3,6,.75],[16.5,-54,4,6,2.1],[21.5,-54,6,6,4.4],[21.5,-49,6,1.5,1.4],[13,-59,2,2,2.6],
-      [-56,5,10,1.2,3.4],[-61,9,1.2,7,3.4],[-51,9,1.2,7,3.4],[-58,13.5,3,2,.9],[-54,13.5,3,2,1.8],
-      [24,7,5,5,1.1],[30,7,7,5,2.7],[30,13,7,5,5],[24,13,4,3,2.2],[34,10,1.2,4,2.8],
-      [-11,-56,3,6,.75],[-7.5,-56,4,6,2.1],[-2.5,-56,6,6,4.4],[-2.5,-51,6,1.5,1.4],[-11,-61,2,2,2.6],
-      [56,-1,10,1.2,3.4],[51,3,1.2,7,3.4],[61,3,1.2,7,3.4],[54,7.5,3,2,.9],[58,7.5,3,2,1.8],
-      [-28,7,5,5,1.1],[-22,7,7,5,2.7],[-22,13,7,5,5],[-28,13,4,3,2.2],[-18,10,1.2,4,2.8],
-      [-3,-32,3,6,.75],[.5,-32,4,6,2.1],[5.5,-32,6,6,4.4],[5.5,-27,6,1.5,1.4],[-3,-37,2,2,2.6],
-      [22,-21,10,1.2,3.4],[17,-17,1.2,7,3.4],[27,-17,1.2,7,3.4],[20,-12.5,3,2,.9],[24,-12.5,3,2,1.8],
-      [-6,28,2,7,3],[40,-2,6,3,1.1],[4,22,3,4,2.4],[-42,-18,7,1.3,3.6],
-      [-30,48,2,7,3],[-26,-50,6,3,1.1],[16,36,3,4,2.4],[-30,-30,7,1.3,3.6]
-    );
-    this.obstacles = blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
+    // Preserve the development-only offline map; online uses the new ground layout.
+    this.obstacles = online ? glacierGround() : blocks.map(([x, z, width, depth, height]) => ({ x, z, width, depth, height }));
     if (online) {
       // Two stacked fortresses: nested solid terraces form wide, continuous walkable ledges.
       for (const [x,z] of [[-72,-28],[72,32]]) {
@@ -312,28 +373,17 @@ export class Simulation {
           this.obstacles.push({x,z,width:size,depth:size,height,kind:'terrace'});
         }
       }
-      // Northern cover maze and southern ice-block yard. Alternating lanes stay open.
-      for(let row=0;row<4;row++)for(let col=0;col<5;col++){
-        const x=-14+col*7+(row%2?1:0),z=60+row*6;
-        const h=[1.05,2.7,3.5,1.65,2.3][(row*2+col)%5];
-        this.obstacles.push({x,z,width:col%2?4.3:3.2,depth:row%2?3.3:2.6,height:h,kind:'dense'});
-      }
-      for(let row=0;row<3;row++)for(let col=0;col<6;col++){
-        const x=-48+col*7+(row%2?1:0),z=-69-row*6;
-        const h=[3.6,1.3,2.1,4.2,1.7,2.9][(row+col)%6];
-        this.obstacles.push({x,z,width:row%2?4.1:3,depth:col%2?2.8:3.7,height:h,kind:'dense'});
-      }
       // Continuous ice perimeter: overlapping solid segments, taller irregular peaks
       // are rendered above them. The inner face is exactly at the movement boundary.
       for(let side=0;side<4;side++)for(let i=0;i<12;i++){
         const along=-88+i*16, thickness=12+((i*7+side*3)%5)*2;
-        const height=49+((i*11+side*5)%10);
+        const height=180+((i*17+side*23)%66);
         const across=(ONLINE_HALF_SIZE+thickness/2)*(side%2?1:-1);
         this.obstacles.push(side<2
           ?{x:across,z:along,width:thickness,depth:16.5,height,kind:'ice'}
           :{x:along,z:across,width:16.5,depth:thickness,height,kind:'ice'});
       }
-      this.obstacles.push(...industrialDistricts(),...secondTier(),...upperTiers());
+      this.obstacles.push(...industrialDistricts(),...secondTier(),...upperTiers(),...floatingIslands(),...floatingCover());
       const groundSites=groundShelterSites(this.obstacles);
       for(const site of [...groundSites,...upperShelterSites()])this.obstacles.push(...shelter(site));
       this.spawnCrystals(32); return;
