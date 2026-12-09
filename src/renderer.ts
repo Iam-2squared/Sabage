@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
-import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns } from './scenery-geometry';
+import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -245,6 +245,7 @@ export class GameRenderer {
     if(sim.online){
       const art=new THREE.Mesh(arenaArt(),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));art.name='arena-art';this.scenery.add(art);
       const signs=facilitySigns();const signMesh=new THREE.Mesh(signs.geometry,new THREE.MeshBasicMaterial({map:signs.texture,side:THREE.DoubleSide}));signMesh.name='arena-facility-signs';this.scenery.add(signMesh);
+      this.scenery.add(new THREE.Mesh(roofDetails(),new THREE.MeshLambertMaterial({vertexColors:true})));
       const terrain=snowGround();
       // Macro variation is vertex colour, not a large downloaded texture.
       const ground=new THREE.Mesh(terrain,new THREE.MeshLambertMaterial({vertexColors:true,map:this.groundTexture}));

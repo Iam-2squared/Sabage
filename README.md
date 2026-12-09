@@ -34,3 +34,5 @@ Map 10: three large, open, playable multi-storey facilities (24×16m command cen
 Map 11: four 32×32m four-storey facilities attached to both glacier walls at each field corner; sixteen inward-facing exterior stair flights and accessible roofs. A 34.3m striped lighthouse with 72 real spiral treads, six turns and an observation deck at 28.8m. Scattered industrial clusters removed; central floating routes retained.
 
 Map 12: lighthouse moved off the river to (58,-18), narrower shaft, same 34.3m overall height. Real ladder: forward climbs, backward descends, neutral holds; walk off at the top. Four forts have 32/29/26/23m stepped floors, projecting balconies, varied stair axes/positions, and roof equipment.
+
+Stylized world art pass (map protocol 12 unchanged): removed ladder HUD text; cohesive roads, central plaza, facility markings and signs, quieter material maps, faceted ice, shaped roof vents and beacon cap. Existing collision surfaces retained (ice side facet recess ≤0.18m; rooftop embellishments are visual only). No new real-time lights, shadows or post-processing. Device FPS and art direction require real-device review.

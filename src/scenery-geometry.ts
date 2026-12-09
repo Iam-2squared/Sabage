@@ -33,9 +33,15 @@ export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:numbe
       }
       for(const r of patches){
         const points=[[r[0],r[2]],[r[1],r[2]],[r[1],r[3]],[r[0],r[3]]];
-        for(const k of (sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2])){
+        // Broad ice faces get asymmetric planar facets. Boundary vertices,
+        // walking surfaces and all manufactured solids retain exact bounds.
+        const sculpt=style==='ice'&&axis!==1&&r[1]-r[0]>1.4&&r[3]-r[2]>1.4;
+        const seed=Math.sin(i*12.71+axis*4.31+sign*2.39+r[0]*.63+r[2]*.18);
+        if(sculpt)points.push([r[0]+(r[1]-r[0])*(.47+.16*seed),r[2]+(r[3]-r[2])*(.53-.19*seed)]);
+        const order=sculpt?(sign>0?[0,1,4,1,2,4,2,3,4,3,0,4]:[0,4,1,1,4,2,2,4,3,3,4,0]):(sign>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]);
+        for(const k of order){
           const p=[0,0,0],n=[0,0,0];
-          p[axis]=plane;p[u]=points[k][0];p[v]=points[k][1];n[axis]=sign;
+          p[axis]=plane-(sculpt&&k===4?sign*Math.min(.18,(a.max[axis]-a.min[axis])*.12):0);p[u]=points[k][0];p[v]=points[k][1];n[axis]=sign;
           positions.push(...p);normals.push(...n);
           if(style==='legacy')uv.push((p[u]-a.min[u])/(a.max[u]-a.min[u]),(p[v]-a.min[v])/(a.max[v]-a.min[v]));
           else if(axis===1)uv.push(p[0]/8,p[2]/8);
@@ -43,7 +49,7 @@ export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:numbe
           const b=boxes[i],depth=Math.max(0,Math.min(1,(p[1]-(b.bottom??0))/Math.max(.01,b.height-(b.bottom??0))));
           const shade=style==='legacy'?1:axis===1?(sign>0?1.13:.58):style==='ice'?.70+depth*.30:style==='industrial'?.82+depth*.16:.92;
           // Stronger material separation without the same tiling across the whole world.
-          const tint=style==='ice'&&axis!==1?.90+.10*Math.cos(p[1]*.32+p[0]*.13+p[2]*.17):1;
+          const tint=style==='ice'&&axis!==1?(k===4&&sculpt?.72+.12*seed:.92+.08*Math.cos(p[1]*.32+p[0]*.13+p[2]*.17)):1;
           colors.push(c.r*shade*tint,c.g*shade,c.b*shade);
         }
       }
@@ -54,6 +60,7 @@ export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:numbe
   g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  if(style==='ice')g.computeVertexNormals();
   g.computeBoundingSphere();return g;
 }
 
@@ -308,4 +315,31 @@ export function facilitySigns():{geometry:THREE.BufferGeometry,texture:THREE.Can
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.computeVertexNormals();
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=2;
   return {geometry,texture};
+}
+
+/** Roof-mounted curved ducts, antenna masts and angled industrial supports.
+ * Ducts sit on the existing solid roof equipment, not in movement lanes.
+ * All geometry is baked together and no dynamic physics is introduced. */
+export function roofDetails():THREE.BufferGeometry{
+  const p:number[]=[],c:number[]=[];
+  const append=(g:THREE.BufferGeometry,color:number)=>{
+    const a=g.index?g.toNonIndexed():g;
+    const pos=a.getAttribute('position'),t=new THREE.Color(color);
+    for(let i=0;i<pos.count;i++){p.push(pos.getX(i),pos.getY(i),pos.getZ(i));c.push(t.r,t.g,t.b);}
+    if(a!==g)a.dispose();g.dispose();
+  };
+  BUILDING_SITES.forEach((site,i)=>{
+    const q=buildingSize(3),y=4*STOREY_HEIGHT+1.9,pos=buildingPoint(site,q*.35,q*.35);
+    // Rounded vent and curved exhaust terminal, confined to inaccessible
+    // decorative equipment on the roof. No additional walkable surface.
+    const vent=new THREE.CylinderGeometry(.7,.85,.5,10);vent.translate(pos.x,y+.23,pos.z);append(vent,0x435e74);
+    const hood=new THREE.CylinderGeometry(.97,.78,.18,10);hood.translate(pos.x,y+.55,pos.z);append(hood,0x98b8c8);
+    const pipe=new THREE.TorusGeometry(.52,.17,5,9,Math.PI/2);pipe.rotateY(i*Math.PI/2);pipe.translate(pos.x+.85,y+.34,pos.z);append(pipe,0x718a9d);
+    const pole=new THREE.CylinderGeometry(.045,.075,1.5,6);pole.translate(pos.x-.9,y+.75,pos.z+.6);append(pole,0xc5d9e4);
+    const tip=new THREE.SphereGeometry(.12,6,4);tip.translate(pos.x-.9,y+1.5,pos.z+.6);append(tip,0xd7aa58);
+  });
+  const l=LIGHTHOUSE;
+  const beacon=new THREE.CylinderGeometry(.85,1.15,.65,12);beacon.translate(l.x,l.deck+5.5+.325,l.z);append(beacon,0xe1b96a);
+  const cap=new THREE.ConeGeometry(1.2,.65,12);cap.translate(l.x,l.deck+6.15+.325,l.z);append(cap,0x3e5366);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
 }

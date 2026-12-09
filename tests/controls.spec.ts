@@ -426,3 +426,16 @@ test('opaque snowmen and crystals are batched without reducing geometry or pixel
   });
   expect(info.snow).toBe(20);expect(info.crystals).toBe(90);expect(info.geometry).toBe(true);expect(info.pixel).toBe(info.expectedPixel);expect(info.calls).toBeLessThan(50);expect(info.maps).toBe(true);expect(info.snowMap).toBe(true);
 });
+
+
+test('stylized world artwork is static and the ladder instruction is removed',async({page})=>{
+  await page.goto('/');await page.locator('#start').click();
+  const result=await page.evaluate(async()=>{
+    const game=(window as any).__SABAGE__,r=game.renderer;
+    const {Simulation}=await import('/src/simulation.ts');
+    const s=new Simulation(42,true);s.joinOnline();
+    r.render(s,0,0,0);
+    return {art:r.scenery.children.some((x:any)=>x.name==='arena-art'),signs:r.scenery.children.some((x:any)=>x.name==='arena-facility-signs'),hint:document.getElementById('ladder-hint')!==null,calls:r.renderer.info.render.calls};
+  });
+  expect(result.art).toBe(true);expect(result.signs).toBe(true);expect(result.hint).toBe(false);expect(result.calls).toBeLessThan(50);
+});

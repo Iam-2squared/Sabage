@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import * as THREE from 'three';
-import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround} from './scenery-geometry';
+import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround,arenaArt,roofDetails} from './scenery-geometry';
 import {Simulation,SNOWBALLS,rayObstacle,shelter} from './simulation';
 
 function area(g:THREE.BufferGeometry){
@@ -53,6 +53,24 @@ describe('visual geometry',()=>{
     expect(ground.getAttribute('color').count).toBe(q.count);
     expect(q.count).toBeLessThan(2500);
     for(let i=0;i<q.count;i++)expect(Math.abs(q.getY(i))).toBeLessThan(.001);
+  });
+  it('sculpts broad ice surfaces without shifting the top or outer footprint',()=>{
+    const box={x:0,z:0,width:8,depth:6,bottom:5,height:9,kind:'floating' as const};
+    const g=solidSurface([box],()=>0x83bada,'ice'),p=g.getAttribute('position');
+    expect(p.count).toBeGreaterThan(36);
+    expect(p.count).toBeLessThan(100);
+    g.computeBoundingBox();expect(g.boundingBox!.min.toArray()).toEqual([-4,5,-3]);expect(g.boundingBox!.max.toArray()).toEqual([4,9,3]);
+    const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial());
+    const hit=new THREE.Raycaster(new THREE.Vector3(.2,10,.3),new THREE.Vector3(0,-1,0)).intersectObject(mesh);
+    expect(hit[0].distance).toBeCloseTo(1);
+  });
+  it('keeps all world artwork and curved roof details in a small static geometry budget',()=>{
+    for(const g of [arenaArt(),roofDetails()]){
+      const p=g.getAttribute('position'),c=g.getAttribute('color');
+      expect(p.count).toBeGreaterThan(0);expect(p.count/3).toBeLessThan(3500);
+      expect(c.count).toBe(p.count);
+      for(let i=0;i<p.count;i++)expect(Number.isFinite(p.getX(i)+p.getY(i)+p.getZ(i))).toBe(true);
+    }
   });
   it('builds one continuous snow body while retaining three original hit spheres',()=>{
     const g=snowmanGeometry();g.computeBoundingBox();
