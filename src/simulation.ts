@@ -505,6 +505,23 @@ export class Simulation {
     this.onlineCooldown.set(actor.id,0.5);
   }
 
+  /** Shared collision-aware movement. The browser uses this only on disposable
+   * presentation copies, never to determine authoritative damage or position. */
+  advanceOnlineMotion(a:Actor,dt:number,input:PlayerInput):void{
+    if(!a.alive||!Number.isFinite(dt)||dt<=0)return;
+    dt=Math.min(dt,.1);
+    const yaw=input.yaw;
+    a.yaw=yaw;
+    if(input.jump&&this.isGrounded(a))a.vy=7.2;
+    const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=input.sprint?SPRINT_SPEED:WALK_SPEED;
+    const fw=direction(yaw), right={x:Math.cos(yaw),z:-Math.sin(yaw)};
+    const steps=Math.max(1,Math.ceil(dt*60)),sub=dt/steps;
+    for(let i=0;i<steps;i++){
+      this.fall(a,sub);
+      this.move(a,(right.x*input.moveX+fw.x*input.moveZ)/scale*speed*sub,(right.z*input.moveX+fw.z*input.moveZ)/scale*speed*sub,true);
+    }
+  }
+
   /** The server supplies validated controls, never client positions or damage. */
   stepOnline(dt:number, inputs:Map<number,PlayerInput & {scoped?:boolean}>):void{
     if(!this.online || !Number.isFinite(dt)||dt<=0)return;
@@ -521,15 +538,7 @@ export class Simulation {
       }
       const input=inputs.get(a.id)??IDLE_INPUT;
       const yaw=input.yaw, pitch=input.pitch;
-      a.yaw=yaw;
-      if(input.jump&&this.isGrounded(a))a.vy=7.2;
-      const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=input.sprint?SPRINT_SPEED:WALK_SPEED;
-      const fw=direction(yaw), right={x:Math.cos(yaw),z:-Math.sin(yaw)};
-      const steps=Math.max(1,Math.ceil(dt*60)),sub=dt/steps;
-      for(let i=0;i<steps;i++){
-        this.fall(a,sub);
-        this.move(a,(right.x*input.moveX+fw.x*input.moveZ)/scale*speed*sub,(right.z*input.moveX+fw.z*input.moveZ)/scale*speed*sub,true);
-      }
+      this.advanceOnlineMotion(a,dt,input);
       const remaining=(this.onlineCooldown.get(a.id)??0)-dt;
       if(input.shoot&&remaining<=0){
         const ray=direction(yaw,pitch);

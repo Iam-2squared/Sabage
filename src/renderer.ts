@@ -4,6 +4,31 @@ import { Simulation, SNOWBALLS, MAX_CRYSTALS, rayObstacle, type Actor } from './
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
 
+/** Small seamless, mipmapped color maps; generated once, no asset requests,
+ * extra geometry, shadow passes or postprocessing. */
+function surfaceTexture(kind:'snow'|'ice'|'ground'):THREE.DataTexture{
+  const n=128,data=new Uint8Array(n*n*4);
+  let seed=kind==='ice'?0x5a211:0x321f7;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const u=x/n*Math.PI*2,v=y/n*Math.PI*2,noise=random()-.5;
+    const drift=Math.sin(u*3+Math.sin(v*2)*1.8)*.5+Math.sin(v*5+Math.cos(u*2))*0.5;
+    const veins=Math.pow(Math.max(0,Math.sin(u*4+v+Math.sin(v*3)*.7)),12);
+    const ice=kind==='ice';
+    const value=ice?231+drift*11+noise*9-veins*37:kind==='ground'?239+drift*9+noise*17:244+drift*4+noise*13;
+    const i=(y*n+x)*4;
+    data[i]=Math.max(0,Math.min(255,value-(ice?8:2)));
+    data[i+1]=Math.max(0,Math.min(255,value+(ice?2:0)));
+    data[i+2]=Math.max(0,Math.min(255,value+(ice?10:3)));
+    data[i+3]=255;
+  }
+  const texture=new THREE.DataTexture(data,n,n,THREE.RGBAFormat);
+  texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.generateMipmaps=true;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
+  if(kind==='ground')texture.repeat.set(60,60);
+  texture.needsUpdate=true;return texture;
+}
+
 /** Lightweight, entirely procedural presentation. The simulation owns all gameplay. */
 export class GameRenderer {
   readonly canvas: HTMLCanvasElement;
@@ -29,7 +54,7 @@ export class GameRenderer {
   private readonly tracers: Tracer[] = [];
   private previousSimulation: Simulation | null = null;
   private lastShots: unknown = null;
-  private readonly disposables: (THREE.BufferGeometry | THREE.Material)[] = [];
+  private readonly disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
   private readonly projected = new THREE.Vector3();
   private readonly direction = new THREE.Vector3(0, 0, -1);
   private readonly target = new THREE.Vector3();
@@ -41,7 +66,10 @@ export class GameRenderer {
   private readonly scarfGeometry = new THREE.TorusGeometry(0.32, 0.065, 4, 12);
   private readonly eyeGeometry = new THREE.SphereGeometry(0.045, 5, 4);
   private readonly gunGeometry = new THREE.BoxGeometry(0.14, 0.14, 0.7);
-  private readonly snow = new THREE.MeshLambertMaterial({ color: 0xf2faf7 });
+  private readonly snowTexture=surfaceTexture('snow');
+  private readonly iceTexture=surfaceTexture('ice');
+  private readonly groundTexture=surfaceTexture('ground');
+  private readonly snow = new THREE.MeshLambertMaterial({ color: 0xf2faf7,map:this.snowTexture });
   private readonly playerAccent = new THREE.MeshLambertMaterial({ color: 0x69edcf });
   private readonly enemyAccent = new THREE.MeshLambertMaterial({ color: 0xf07c68 });
   private readonly charcoal = new THREE.MeshLambertMaterial({ color: 0x233d47 });
@@ -58,19 +86,19 @@ export class GameRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setClearColor(0xc5dadd);
     this.scene.fog = new THREE.Fog(0xc5dadd, 82, 185);
-    this.scene.add(new THREE.HemisphereLight(0xe7fbff, 0x739895, 2.3));
-    const sun = new THREE.DirectionalLight(0xfff8df, 2.1);
+    this.scene.add(new THREE.HemisphereLight(0xe5f5ff, 0x668692, 2.1));
+    const sun = new THREE.DirectionalLight(0xfff2d7, 2.35);
     sun.position.set(-30, 60, 25);
     this.scene.add(sun);
     this.scene.add(this.scenery);
 
     const groundGeometry = new THREE.PlaneGeometry(600, 600);
-    const groundMaterial = new THREE.MeshLambertMaterial({ color: 0xd7e8e5 });
+    const groundMaterial = new THREE.MeshLambertMaterial({ color: 0xdfecea,map:this.groundTexture });
     const ground = new THREE.Mesh(groundGeometry, groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.025;
     this.scene.add(ground);
-    this.disposables.push(groundGeometry, groundMaterial);
+    this.disposables.push(groundGeometry, groundMaterial,this.snowTexture,this.iceTexture,this.groundTexture);
 
     const grid = new THREE.GridHelper(200, 40, 0x6f9b9d, 0x98b8b7);
     const gridMaterial = grid.material as THREE.Material;
@@ -177,8 +205,8 @@ export class GameRenderer {
     const colors = [0x5d8186, 0x708b8b, 0x476d78];
     const ice = sim.obstacles.filter(o=>o.kind==='ice');
     const cover=sim.obstacles.filter(o=>o.kind!=='ice');
-    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),cover.length);
-    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed}),cover.length);
+    const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff,map:this.iceTexture}),cover.length);
+    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed,map:this.snowTexture}),cover.length);
     const pose = new THREE.Object3D();
     cover.forEach((o,i)=>{
       const bottom=o.bottom??0;
@@ -193,10 +221,10 @@ export class GameRenderer {
     boxes.computeBoundingSphere();caps.computeBoundingSphere();
     this.scenery.add(boxes,caps);
     if(ice.length){
-      const iceMaterial=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true});
+      const iceMaterial=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,map:this.iceTexture});
       const walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),iceMaterial,ice.length);
-      const peaks=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),ice.length*2);
-      const facets=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),ice.length);
+      const peaks=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,5,1),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,map:this.iceTexture}),ice.length*2);
+      const facets=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,map:this.iceTexture}),ice.length);
       const iceColors=[0x79bed8,0x9ad7ea,0x6caac9,0xb5e1ee];
       ice.forEach((o,i)=>{
         pose.rotation.set(0,0,0);pose.position.set(o.x,o.height/2,o.z);pose.scale.set(o.width,o.height,o.depth);pose.updateMatrix();
@@ -243,7 +271,7 @@ export class GameRenderer {
     return distance;
   }
 
-  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false, follow?:Actor): void {
+  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false, follow?:Actor, renderActors:readonly Actor[]=sim.actors, visualElapsed=sim.elapsed): void {
     if (sim !== this.previousSimulation) {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
@@ -253,13 +281,13 @@ export class GameRenderer {
       this.lastShots = null;
       for (const tracer of this.tracers) { tracer.life = 0; tracer.line.visible = false; }
     }
-    this.updateCamera(sim,yaw,pitch,scoped,follow);
+    this.updateCamera(sim,yaw,pitch,scoped,follow??renderActors[0]);
     this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse);
     this.viewFrustum.setFromProjectionMatrix(this.viewMatrix);
     for(const materials of this.actorBatches.values())for(const batch of materials.values())batch.count=0;
-    const activeIds = new Set(sim.actors.map(a=>a.id));
+    const activeIds = new Set(renderActors.map(a=>a.id));
     for (const [id,group] of this.actors) if(!activeIds.has(id)){this.scene.remove(group);this.actors.delete(id);}
-    for (const actor of sim.actors) {
+    for (const actor of renderActors) {
       let group = this.actors.get(actor.id);
       if (!group) { group = this.createActor(actor.isPlayer); this.actors.set(actor.id, group); }
       group.visible = actor.alive && !(actor.isPlayer && scoped);
@@ -285,8 +313,8 @@ export class GameRenderer {
     this.crystalBatch.count=0;
     const pose=this.instancePose;pose.scale.set(1,1.6,1);
     for(const c of sim.crystals){
-      pose.position.set(c.x,0.85+Math.sin(sim.elapsed*2.6+c.id)*0.09,c.z);
-      pose.rotation.set(0,sim.elapsed*1.7+c.id,0);pose.updateMatrix();
+      pose.position.set(c.x,0.85+Math.sin(visualElapsed*2.6+c.id)*0.09,c.z);
+      pose.rotation.set(0,visualElapsed*1.7+c.id,0);pose.updateMatrix();
       this.crystalBatch.setMatrixAt(this.crystalBatch.count++,pose.matrix);
     }
     this.crystalBatch.instanceMatrix.needsUpdate=true;
