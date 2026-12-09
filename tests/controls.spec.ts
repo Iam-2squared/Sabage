@@ -379,7 +379,7 @@ test('opaque snowmen and crystals are batched without reducing geometry or pixel
     s.crystals=Array.from({length:90},(_,i)=>({id:i+1,x:(i%10-5)*1.5,z:-9-Math.floor(i/10)*2}));
     r.render(s,0,0,0);
     const batches=Array.from(r.actorBatches.values() as Iterable<Map<any,any>>).flatMap(m=>Array.from(m.values()));
-    return {snow:batches.find(b=>b.geometry===r.snowGeometry)?.count,crystals:r.crystalBatch.count,geometry:r.crystalBatch.geometry===r.crystalGeometry,pixel:r.renderer.getPixelRatio(),expectedPixel:Math.min(devicePixelRatio||1,1.5),calls:r.renderer.info.render.calls,smooth:[r.snow,...r.scenery.children.map((m:any)=>m.material),...r.scene.children.filter((m:any)=>m.isMesh&&m.geometry?.parameters?.width===600&&m.material?.isMeshLambertMaterial).map((m:any)=>m.material)].every((m:any)=>!m.map&&!m.bumpMap&&!m.normalMap&&!m.displacementMap)};
+    return {snow:batches.find(b=>b.geometry===r.snowGeometry)?.count,crystals:r.crystalBatch.count,geometry:r.crystalBatch.geometry===r.crystalGeometry,pixel:r.renderer.getPixelRatio(),expectedPixel:Math.min(devicePixelRatio||1,1.5),calls:r.renderer.info.render.calls,maps:[r.snowTexture,r.iceTexture,r.groundTexture].every((x:any)=>x.image.width===128&&x.generateMipmaps),snowMap:r.snow.map===r.snowTexture};
   });
-  expect(info.snow).toBe(60);expect(info.crystals).toBe(90);expect(info.geometry).toBe(true);expect(info.pixel).toBe(info.expectedPixel);expect(info.calls).toBeLessThan(50);expect(info.smooth).toBe(true);
+  expect(info.snow).toBe(60);expect(info.crystals).toBe(90);expect(info.geometry).toBe(true);expect(info.pixel).toBe(info.expectedPixel);expect(info.calls).toBeLessThan(50);expect(info.maps).toBe(true);expect(info.snowMap).toBe(true);
 });
