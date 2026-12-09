@@ -4,7 +4,7 @@ import { GameRenderer } from './renderer';
 import { BattleAudio } from './audio';
 import { OnlineClient, type RankingEntry } from './online-client';
 import type {ChatMessage} from './chat';
-import { Simulation, IDLE_INPUT, type Actor, type KillEvent } from './simulation';
+import { Simulation, IDLE_INPUT, atLighthouseLadder, type Actor, type KillEvent } from './simulation';
 import { Radar } from './radar';
 import { DamageLabels } from './damage-labels';
 import { NameLabels } from './name-labels';
@@ -427,6 +427,7 @@ function boot() {
           const hits=client.drainHits();
           const visual=presentation.sample(simulation,simulation.player.id,now,dt,observing?{...IDLE_INPUT,yaw:simulation.player.yaw}:{...IDLE_INPUT,moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:controls.pitch,sprint:controls.sprint});
           const self=visual.actors[0]??simulation.player;
+          element('ladder-hint').hidden=observing||!atLighthouseLadder(self);
           if(!observing){damageLabels.add(hits,self.id);radar.update(self,visual.actors,controls.yaw);}
           element('scope-mask').hidden=observing||!controls.scoped;element('battle-screen').classList.toggle('scoped',!observing&&controls.scoped);
           const target=observing?visual.actors.find(a=>a.id===followTarget?.id)??followTarget??self:undefined;

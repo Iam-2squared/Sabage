@@ -17,3 +17,5 @@ Map 9: additional shared terrain and island collision boxes; map 8 clients must 
 Map 10: shared finite solids for three buildings, seven walkable stair flights, real windows and roofs. Map 9 clients must reload. Static merged meshes and existing spatial collision grid remain; no new dynamic objects. The larger collision count is bounded by a 560-obstacle regression limit (formerly 450); actual device frame pacing requires measurement.
 
 Map 11 uses the same collision volumes for corner facilities and the lighthouse. Map 10 clients reload. Static batching, spatial grid, and existing movement/shot validation are preserved. No new dynamic physics or shadow passes. Actual device FPS remains unmeasured.
+
+Map 12: shared position-derived ladder at (60.8,-18), 6m/s, existing forward/back input; no extra network fields. At the top walk onto the balcony; to descend re-enter the hatch and move back. Static ladder visuals are merged, not collision bodies. Map 11 clients reload. Device frame pacing not yet measured.
