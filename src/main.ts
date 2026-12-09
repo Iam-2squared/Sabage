@@ -118,6 +118,15 @@ function boot() {
     element('ranking-own').textContent='YOU · '+(client?.member?.name??'')+'  '+kills;
   }
   let screen: Screen = 'start';
+  let firstPerson=false;
+  const viewToggle=element<HTMLButtonElement>('view-toggle');
+  viewToggle.addEventListener('click',()=>{
+    firstPerson=!firstPerson;
+    viewToggle.textContent=firstPerson?'FPS':'TPS';
+    viewToggle.setAttribute('aria-pressed',String(firstPerson));
+    viewToggle.setAttribute('aria-label',firstPerson?'三人称視点に切り替え':'一人称視点に切り替え');
+    closePlayers();
+  });
   let lastTime = performance.now();
   let hitUntil = 0;
   let damageUntil = 0;
@@ -155,7 +164,7 @@ function boot() {
     element('hit').textContent = '';
     setScreen('battle');
     if (desktopClick) controls.requestMouseLock();
-    renderer.render(simulation, controls.yaw, controls.pitch, 0);
+    renderer.render(simulation, controls.yaw, controls.pitch, 0,0,false,undefined,simulation.actors,simulation.elapsed,firstPerson);
     updateHud(performance.now());
     lastTime = performance.now();
   }
@@ -279,7 +288,7 @@ function boot() {
       // Update the camera before reading the centre ray: swipes affect this shot immediately.
       recoil *= Math.exp(-42 * dt);
       damageKick *= Math.exp(-12 * dt);
-      if(!client&&simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
+      if(!client&&simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped,undefined,firstPerson);
       if(client){
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;presentation.accept(simulation.actors,snap.elapsed,client.snapshotReceivedAt);ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
@@ -292,8 +301,8 @@ function boot() {
           if(!observing){damageLabels.add(hits,self.id);radar.update(self,visual.actors,controls.yaw);}
           element('scope-mask').hidden=observing||!controls.scoped;element('battle-screen').classList.toggle('scoped',!observing&&controls.scoped);
           const target=observing?visual.actors.find(a=>a.id===followTarget?.id)??followTarget??self:undefined;
-          renderer.render(simulation,target?.yaw??viewYaw(),target?-0.12:viewPitch(),dt,observing||reducedMotion.matches?0:recoil,!observing&&controls.scoped,target,visual.actors,visual.elapsed);
-          if(!observing){nameLabels.update(visual.actors,self.id,controls.scoped,a=>renderer.projectName(simulation,a));damageLabels.update(dt,visual.actors,p=>renderer.projectHead(p));}
+          renderer.render(simulation,target?.yaw??viewYaw(),target?-0.12:viewPitch(),dt,observing||reducedMotion.matches?0:recoil,!observing&&controls.scoped,target,visual.actors,visual.elapsed,!observing&&firstPerson);
+          if(!observing){nameLabels.update(visual.actors,self.id,controls.scoped||firstPerson,a=>renderer.projectName(simulation,a));damageLabels.update(dt,visual.actors,p=>renderer.projectHead(p));}
           simulation.shots=[];
         }
         requestAnimationFrame(frame);return;
@@ -309,8 +318,8 @@ function boot() {
       damageLabels.add(simulation.shots,simulation.player.id);
       radar.update(simulation.player,simulation.actors,controls.yaw);
       if (simulation.result) showResult();
-      renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil, controls.scoped);
-      if(screen==='battle')nameLabels.update(simulation.actors,simulation.player.id,controls.scoped,a=>renderer.projectName(simulation,a));
+      renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil, controls.scoped,undefined,simulation.actors,simulation.elapsed,firstPerson);
+      if(screen==='battle')nameLabels.update(simulation.actors,simulation.player.id,controls.scoped||firstPerson,a=>renderer.projectName(simulation,a));
       damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));
     } else if (screen === 'start' && (!client || client.member)) {
       renderer.render(simulation, -0.35, -0.12, dt);
