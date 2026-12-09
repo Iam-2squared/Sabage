@@ -117,7 +117,8 @@ describe('large multi-storey facilities',()=>{
         expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
         if(n+1<b.storeys){
           const next=buildingStairs(b,n+1)[0];
-          walk(next.x,b.z+dir*4.6);
+          // Approach the level start landing, not the middle of the rising stairs.
+          walk(b.x,next.z);
           walk(next.x,next.z);
         }
         expect(s.isGrounded(p)).toBe(true);

@@ -258,7 +258,7 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     const y=level*STOREY_HEIGHT,top=(level+1)*STOREY_HEIGHT;
     // The long walls have one genuine door per side, aligned with the
     // alternating stair landings. Door lintels leave full player headroom.
-    const door=level%2===0?-5.2:5.2,halfDoor=1.8;
+    const door=level%2===0?-5.2:5.2,halfDoor=2.1;
     for(const side of [-1,1]){
       const left=door-halfDoor+d/2,right=d/2-door-halfDoor;
       if(left>.01)add(side*w/2,-d/2+left/2,.5,left,y,top,'concrete');
