@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Simulation, SNOWBALLS, rayObstacle, type Actor } from './simulation';
+import { Simulation, SNOWBALLS, MAX_CRYSTALS, rayObstacle, type Actor } from './simulation';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -14,7 +14,15 @@ export class GameRenderer {
   private readonly scenery = new THREE.Group();
   private readonly crystalGeometry = new THREE.OctahedronGeometry(0.42, 0);
   private readonly crystalMaterial = new THREE.MeshLambertMaterial({ color: 0x20aaff, emissive: 0x1477c0, emissiveIntensity: 0.65, flatShading: true });
-  private readonly crystalMeshes = new Map<number, THREE.Mesh>();
+  private readonly crystalBatch: THREE.InstancedMesh;
+  private readonly actorBatches = new Map<THREE.BufferGeometry,Map<THREE.Material,THREE.InstancedMesh>>();
+  private readonly instancePose = new THREE.Object3D();
+  private readonly viewFrustum = new THREE.Frustum();
+  private readonly viewMatrix = new THREE.Matrix4();
+  private readonly actorBounds = new THREE.Sphere(new THREE.Vector3(), 2.7);
+  private readonly zone: THREE.Mesh;
+  private viewportWidth=1;
+  private viewportHeight=1;
   private readonly boundary: THREE.Mesh;
   private readonly boundaryWall: THREE.Mesh;
   private readonly zoneMaterial: THREE.ShaderMaterial;
@@ -78,10 +86,15 @@ export class GameRenderer {
       fragmentShader: `uniform float radius;varying vec2 world;void main(){float d=length(world);float outside=smoothstep(radius-.12,radius+.12,d);float stripe=step(.5,fract((world.x+world.y)*.13));gl_FragColor=vec4(mix(vec3(.47,.22,.51),vec3(.59,.29,.58),stripe*.18),outside*.38);}`,
       transparent: true, depthWrite: false,
     });
-    const zone = new THREE.Mesh(groundGeometry, this.zoneMaterial);
-    zone.rotation.x = -Math.PI / 2;
-    zone.position.y = 0.015;
-    this.scene.add(zone);
+    this.zone = new THREE.Mesh(groundGeometry, this.zoneMaterial);
+    this.zone.rotation.x = -Math.PI / 2;
+    this.zone.position.y = 0.015;
+    this.scene.add(this.zone);
+    this.crystalBatch=new THREE.InstancedMesh(this.crystalGeometry,this.crystalMaterial,MAX_CRYSTALS);
+    this.crystalBatch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.crystalBatch.count=0;
+    this.crystalBatch.frustumCulled=false;
+    this.scene.add(this.crystalBatch);
     this.disposables.push(this.zoneMaterial);
 
     const boundaryGeometry = new THREE.RingGeometry(0.995, 1.005, 128);
@@ -131,6 +144,21 @@ export class GameRenderer {
     shadow.position.y = 0.025;
     shadow.name = 'ground-shadow';
     group.add(shadow);
+    // Keep exact per-actor transforms and transparent shadows. Opaque parts
+    // are drawn by material/geometry batches, not as independent draw calls.
+    for(const child of group.children){
+      if(!(child instanceof THREE.Mesh)||child===shadow)continue;
+      child.visible=false;
+      let materials=this.actorBatches.get(child.geometry);
+      if(!materials){materials=new Map();this.actorBatches.set(child.geometry,materials);}
+      const material=child.material as THREE.Material;
+      if(!materials.has(material)){
+        const batch=new THREE.InstancedMesh(child.geometry,material,60);
+        batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        batch.count=0;batch.frustumCulled=false;
+        materials.set(material,batch);this.scene.add(batch);
+      }
+    }
     this.scene.add(group);
     return group;
   }
@@ -192,6 +220,8 @@ export class GameRenderer {
   private cameraDistance(sim: Simulation, origin: THREE.Vector3, direction: THREE.Vector3, maxDistance: number): number {
     let distance = maxDistance;
     for (const box of sim.obstacles) {
+      const ex=origin.x+direction.x*distance,ez=origin.z+direction.z*distance;
+      if(box.x+box.width/2+.15<Math.min(origin.x,ex)||box.x-box.width/2-.15>Math.max(origin.x,ex)||box.z+box.depth/2+.15<Math.min(origin.z,ez)||box.z-box.depth/2-.15>Math.max(origin.z,ez))continue;
       const min = [box.x - box.width / 2 - 0.15, (box.bottom??0)-0.2, box.z - box.depth / 2 - 0.15];
       const max = [box.x + box.width / 2 + 0.15, box.height + 0.2, box.z + box.depth / 2 + 0.15];
       const o = [origin.x, origin.y, origin.z];
@@ -218,12 +248,15 @@ export class GameRenderer {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
       this.actors.clear();
-      for (const mesh of this.crystalMeshes.values()) this.scene.remove(mesh);
-      this.crystalMeshes.clear();
+      this.crystalBatch.count=0;
       this.previousSimulation = sim;
       this.lastShots = null;
       for (const tracer of this.tracers) { tracer.life = 0; tracer.line.visible = false; }
     }
+    this.updateCamera(sim,yaw,pitch,scoped,follow);
+    this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse);
+    this.viewFrustum.setFromProjectionMatrix(this.viewMatrix);
+    for(const materials of this.actorBatches.values())for(const batch of materials.values())batch.count=0;
     const activeIds = new Set(sim.actors.map(a=>a.id));
     for (const [id,group] of this.actors) if(!activeIds.has(id)){this.scene.remove(group);this.actors.delete(id);}
     for (const actor of sim.actors) {
@@ -237,28 +270,33 @@ export class GameRenderer {
       if (gun) gun.position.z = -0.54 + (actor.isPlayer ? kick * 0.35 : 0);
       group.rotation.y = actor.yaw;
       group.rotation.x = actor.isPlayer ? -kick * 0.08 : 0;
-    }
-    const crystalIds = new Set(sim.crystals.map(c => c.id));
-    for (const [id, mesh] of this.crystalMeshes) {
-      if (!crystalIds.has(id)) { this.scene.remove(mesh); this.crystalMeshes.delete(id); }
-    }
-    for (const c of sim.crystals) {
-      let mesh = this.crystalMeshes.get(c.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(this.crystalGeometry, this.crystalMaterial);
-        mesh.scale.set(1, 1.6, 1);
-        this.scene.add(mesh); this.crystalMeshes.set(c.id, mesh);
+      if(!group.visible)continue;
+      // Conservative sphere covers the entire opaque snowman including its gun.
+      this.actorBounds.center.set(actor.x,actor.y+1.4,actor.z);
+      if(!this.viewFrustum.intersectsSphere(this.actorBounds))continue;
+      group.updateMatrixWorld(true);
+      for(const child of group.children){
+        if(!(child instanceof THREE.Mesh)||child.name==='ground-shadow')continue;
+        const batch=this.actorBatches.get(child.geometry)!.get(child.material as THREE.Material)!;
+        batch.setMatrixAt(batch.count++,child.matrixWorld);
       }
-      mesh.position.set(c.x, 0.85 + Math.sin(sim.elapsed * 2.6 + c.id) * 0.09, c.z);
-      mesh.rotation.y = sim.elapsed * 1.7 + c.id;
     }
-    this.boundary.visible = this.boundaryWall.visible = !sim.online;
+    for(const materials of this.actorBatches.values())for(const batch of materials.values())batch.instanceMatrix.needsUpdate=true;
+    this.crystalBatch.count=0;
+    const pose=this.instancePose;pose.scale.set(1,1.6,1);
+    for(const c of sim.crystals){
+      pose.position.set(c.x,0.85+Math.sin(sim.elapsed*2.6+c.id)*0.09,c.z);
+      pose.rotation.set(0,sim.elapsed*1.7+c.id,0);pose.updateMatrix();
+      this.crystalBatch.setMatrixAt(this.crystalBatch.count++,pose.matrix);
+    }
+    this.crystalBatch.instanceMatrix.needsUpdate=true;
+    // Online mode had a full-screen transparent zone draw with zero alpha.
+    this.zone.visible=this.boundary.visible=this.boundaryWall.visible=!sim.online;
     this.zoneMaterial.uniforms.radius.value = sim.online ? 1000 : sim.safeRadius;
     this.boundary.scale.setScalar(Math.max(sim.safeRadius, 0.01));
     this.boundaryWall.scale.set(Math.max(sim.safeRadius, 0.01), 1, Math.max(sim.safeRadius, 0.01));
 
     const player = sim.player;
-    this.updateCamera(sim, yaw, pitch, scoped, follow);
 
     for (const tracer of this.tracers) {
       tracer.life -= dt;
@@ -325,7 +363,7 @@ export class GameRenderer {
   projectHead(point:Point):{x:number;y:number}|null{
     const p=this.projected.set(point.x,point.y,point.z).project(this.camera);
     if(p.z< -1||p.z>1||Math.abs(p.x)>1||Math.abs(p.y)>1)return null;
-    return {x:(p.x+1)*.5*this.container.clientWidth,y:(1-p.y)*.5*this.container.clientHeight};
+    return {x:(p.x+1)*.5*this.viewportWidth,y:(1-p.y)*.5*this.viewportHeight};
   }
 
   /** Names follow the rendered head, but do not give away players behind cover.
@@ -356,6 +394,7 @@ export class GameRenderer {
   resize(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
+    this.viewportWidth=width;this.viewportHeight=height;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
@@ -372,6 +411,8 @@ export class GameRenderer {
         if (child instanceof THREE.InstancedMesh) child.dispose();
       }
     }
+    this.crystalBatch.dispose();
+    for(const materials of this.actorBatches.values())for(const batch of materials.values())batch.dispose();
     this.renderer.dispose();
     this.canvas.remove();
   }

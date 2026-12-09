@@ -231,7 +231,7 @@ function boot() {
       // Update the camera before reading the centre ray: swipes affect this shot immediately.
       recoil *= Math.exp(-42 * dt);
       damageKick *= Math.exp(-12 * dt);
-      if(simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
+      if(!client&&simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
       if(client){
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}

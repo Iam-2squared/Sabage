@@ -93,8 +93,15 @@ export class Arena extends DurableObject<Env>{
   }
   private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size&&this.timer){clearInterval(this.timer);this.timer=null;}}
   private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');if(p.member.name!==r.member.name)this.saveName(r.member);p.member=r.member;p.actor.displayName=r.member.name;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
-  private broadcast(p:Peer,shots:unknown[]){
-    try{p.ws.send(JSON.stringify({type:'snapshot',seq:this.seq,self:p.actor.id,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,killFeed:this.sim.killFeed,ranking:this.leaders.map((r,i)=>({rank:i+1,name:r.name,kills:r.kills,self:r.member===p.member.id})),shots}));}catch{this.remove(p);}
+  private snapshotBody(shots:unknown[]){
+    return JSON.stringify({type:'snapshot',seq:this.seq,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,killFeed:this.sim.killFeed,shots}).slice(0,-1);
+  }
+  private broadcast(p:Peer,shots:unknown[],shared?:string){
+    try{
+      const body=shared??this.snapshotBody(shots);
+      const ranking=JSON.stringify(this.leaders.map((r,i)=>({rank:i+1,name:r.name,kills:r.kills,self:r.member===p.member.id})));
+      p.ws.send(body+',"self":'+p.actor.id+',"ranking":'+ranking+'}');
+    }catch{this.remove(p);}
   }
   private tick(){
     const now=Date.now(),dt=Math.min(0.1,(now-this.lastTick)/1000);this.lastTick=now;if(dt<=0)return;
@@ -114,6 +121,7 @@ export class Arena extends DurableObject<Env>{
       }
     }
     if(changed)this.refreshRanking();
-    for(const p of this.peers.values())this.broadcast(p,this.sim.shots);
+    const body=this.snapshotBody(this.sim.shots);
+    for(const p of this.peers.values())this.broadcast(p,this.sim.shots,body);
   }
 }

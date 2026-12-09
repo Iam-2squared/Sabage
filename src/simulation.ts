@@ -108,6 +108,26 @@ export function parkourRoute(side:-1|1):Obstacle[]{
 export class Simulation {
   actors: Actor[] = [];
   obstacles: Obstacle[] = [];
+  private indexedObstacles:Obstacle[]|null=null;
+  private indexedLength=-1;
+  private obstacleCells=new Map<number,Obstacle[]>();
+  /** Exact broad phase for the immutable online map. Keep original order and
+   * expand each indexed box by the collision radius so boundary hits survive. */
+  nearbyObstacles(x:number,z:number):readonly Obstacle[]{
+    if(!this.online||this.obstacles.length<=48)return this.obstacles;
+    if(this.indexedObstacles!==this.obstacles||this.indexedLength!==this.obstacles.length){
+      this.indexedObstacles=this.obstacles;this.indexedLength=this.obstacles.length;this.obstacleCells.clear();
+      for(const b of this.obstacles){
+        const x0=Math.floor((b.x-b.width/2-BODY_RADIUS)/8),x1=Math.floor((b.x+b.width/2+BODY_RADIUS)/8);
+        const z0=Math.floor((b.z-b.depth/2-BODY_RADIUS)/8),z1=Math.floor((b.z+b.depth/2+BODY_RADIUS)/8);
+        for(let i=x0;i<=x1;i++)for(let j=z0;j<=z1;j++){
+          const key=i*65536+j;let cell=this.obstacleCells.get(key);
+          if(!cell){cell=[];this.obstacleCells.set(key,cell);}cell.push(b);
+        }
+      }
+    }
+    return this.obstacleCells.get(Math.floor(x/8)*65536+Math.floor(z/8))??[];
+  }
   crystals: Crystal[] = [];
   private crystalId = 0;
   private crystalRandomState = 1;
@@ -249,7 +269,7 @@ export class Simulation {
   /** Highest surface beneath the snowman's collision footprint. */
   supportHeight(actor: Actor): number {
     let top = 0;
-    for (const b of this.obstacles) {
+    for (const b of this.nearbyObstacles(actor.x,actor.z)) {
       if (b.height <= actor.y + 0.001 && circleTouchesObstacle(actor.x, actor.z, BODY_RADIUS, b)) top = Math.max(top, b.height);
     }
     return top;
@@ -257,11 +277,12 @@ export class Simulation {
   isGrounded(actor: Actor): boolean { return actor.vy === 0 && Math.abs(actor.y - this.supportHeight(actor)) < 0.001; }
 
   private tryStep(actor: Actor, x: number, z: number, climb: boolean): boolean {
-    if (this.online && this.obstacles.some(b=>b.kind==='ice' && circleTouchesObstacle(x,z,BODY_RADIUS,b))) return false;
-    const hits = this.obstacles.filter(b => b.height > actor.y + 0.001 && (b.bottom??0)<actor.y+BODY_HEIGHT-0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
+    const nearby=this.nearbyObstacles(x,z);
+    if (this.online && nearby.some(b=>b.kind==='ice' && circleTouchesObstacle(x,z,BODY_RADIUS,b))) return false;
+    const hits = nearby.filter(b => b.height > actor.y + 0.001 && (b.bottom??0)<actor.y+BODY_HEIGHT-0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
     if (!hits.length) return true;
     const top = Math.max(...hits.map(b => b.height));
-    const room = () => !this.obstacles.some(b=>b.height>top+.001&&(b.bottom??0)<top+BODY_HEIGHT-.001&&circleTouchesObstacle(x,z,BODY_RADIUS,b));
+    const room = () => !nearby.some(b=>b.height>top+.001&&(b.bottom??0)<top+BODY_HEIGHT-.001&&circleTouchesObstacle(x,z,BODY_RADIUS,b));
     // Online low steps can be walked onto; higher floors require a jump.
     if (this.online && climb && actor.isPlayer && this.isGrounded(actor) && top - actor.y <= 0.85 && room()) { actor.y = top; return true; }
     // A jump into a nearby wall mantles up to 4m; recoil never climbs.
@@ -277,7 +298,7 @@ export class Simulation {
     actor.vy -= 14 * dt;
     let next = actor.y + actor.vy * dt;
     if(actor.vy>0){
-      for(const b of this.obstacles){
+      for(const b of this.nearbyObstacles(actor.x,actor.z)){
         const bottom=b.bottom??0;
         if(bottom<=0||!circleTouchesObstacle(actor.x,actor.z,BODY_RADIUS,b))continue;
         const ceiling=bottom-BODY_HEIGHT;

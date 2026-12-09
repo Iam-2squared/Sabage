@@ -369,3 +369,17 @@ test.describe('desktop support', () => {
     await page.keyboard.up('d');
   });
 });
+
+test('opaque snowmen and crystals are batched without reducing geometry or pixel ratio',async({page})=>{
+  await page.goto('/');await page.locator('#start').click();
+  const info=await page.evaluate(()=>{
+    const {simulation:s,renderer:r,controls:c}=(window as any).__SABAGE__;
+    s.bot=()=>{};s.player.x=0;s.player.z=0;s.player.y=0;c.yaw=0;c.pitch=0;
+    s.actors.slice(1).forEach((a:any,i:number)=>{a.x=(i%5-2)*2;a.z=-14-Math.floor(i/5)*4;a.y=0;a.alive=true;});
+    s.crystals=Array.from({length:90},(_,i)=>({id:i+1,x:(i%10-5)*1.5,z:-9-Math.floor(i/10)*2}));
+    r.render(s,0,0,0);
+    const batches=Array.from(r.actorBatches.values() as Iterable<Map<any,any>>).flatMap(m=>Array.from(m.values()));
+    return {snow:batches.find(b=>b.geometry===r.snowGeometry)?.count,crystals:r.crystalBatch.count,geometry:r.crystalBatch.geometry===r.crystalGeometry,pixel:r.renderer.getPixelRatio(),expectedPixel:Math.min(devicePixelRatio||1,1.5),calls:r.renderer.info.render.calls};
+  });
+  expect(info.snow).toBe(60);expect(info.crystals).toBe(90);expect(info.geometry).toBe(true);expect(info.pixel).toBe(info.expectedPixel);expect(info.calls).toBeLessThan(50);
+});
