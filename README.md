@@ -32,3 +32,5 @@ Map 9 quality pass: more substantial connected terrain and roofed approaches, as
 Map 10: three large, open, playable multi-storey facilities (24×16m command centre, 18×18m research station, 20×18m industrial warehouse), real floors, upper windows, roof access via exterior stairs, differentiated materials. Existing islands and network systems remain.
 
 Map 11: four 32×32m four-storey facilities attached to both glacier walls at each field corner; sixteen inward-facing exterior stair flights and accessible roofs. A 34.3m striped lighthouse with 72 real spiral treads, six turns and an observation deck at 28.8m. Scattered industrial clusters removed; central floating routes retained.
+
+Map 12: lighthouse moved off the river to (58,-18), narrower shaft, same 34.3m overall height. Real ladder: forward climbs, backward descends, neutral holds; walk off at the top. Four forts have 32/29/26/23m stepped floors, projecting balconies, varied stair axes/positions, and roof equipment.

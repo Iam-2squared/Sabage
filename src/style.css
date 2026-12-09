@@ -308,3 +308,5 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
  #lobby-names{max-height:72px}
  #lobby-chat-log{max-height:30px}
 }
+
+#ladder-hint{position:absolute;left:50%;top:25%;transform:translateX(-50%);padding:6px 10px;background:#102c34e8;color:#f6e7b5;font-size:clamp(10px,1.6vw,14px);border:1px solid #dfc47980;border-radius:5px;pointer-events:none;white-space:nowrap}.spectating #ladder-hint{visibility:hidden}

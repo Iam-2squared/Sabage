@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,lighthouseStairs} from './simulation';
+import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint} from './simulation';
 describe('continuous online arena',()=>{
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -36,7 +36,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('11');
+    expect(ARENA_MAP_VERSION).toBe('12');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<2.73&&circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -65,7 +65,7 @@ describe('map 8 floating islands and ground districts',()=>{
       expect(rayObstacle({x:i.x,y:0,z:i.z},{x:1,y:0,z:0},deck)).toBe(Infinity);
       Object.assign(p,{x:i.x,z:i.z,y:i.y,vy:0});expect(s.isGrounded(p)).toBe(true);
     }
-    expect(s.obstacles.length).toBeLessThan(780);
+    expect(s.obstacles.length).toBeLessThan(950);
   });
   it('has a genuinely open glacier tunnel, with a solid ceiling and two open ends',()=>{
     const boxes=glacierGround(),o={x:-43,y:1.72,z:-43};
@@ -84,53 +84,64 @@ describe('four corner forts and lighthouse',()=>{
     expect(p.x,`walk x at y=${p.y}, z=${z}`).toBeCloseTo(x,1);
     expect(p.z,`walk z at y=${p.y}, x=${x}`).toBeCloseTo(z,1);
   }
-  it('attaches four 32m square four-storey buildings to both perimeter walls',()=>{
+  it('keeps four forts attached with decreasing footprints and varied stair orientations',()=>{
     const s=new Simulation(9,true);
     expect(BUILDING_SITES.map(b=>b.storeys)).toEqual([4,4,4,4]);
+    expect(new Set(BUILDING_SITES.map(b=>b.axis+':'+b.dir+':'+b.start)).size).toBe(4);
     for(const b of BUILDING_SITES){
       expect(Math.abs(b.x)+b.width/2).toBe(86);
       expect(Math.abs(b.z)+b.depth/2).toBe(86);
       const parts=largeBuilding(b);
       expect(parts.every(o=>s.obstacles.some(p=>JSON.stringify(p)===JSON.stringify(o)))).toBe(true);
-      for(let n=0;n<b.storeys;n++){
-        const y=n*STOREY_HEIGHT,eye={x:b.x,y:y+1.72,z:b.z+4.6};
+      for(let n=0;n<4;n++){
+        const q=buildingSize(n),y=n*STOREY_HEIGHT;
+        const eye={...stairPoint(b,q-4,b.start),y:y+1.72};
         expect(Math.min(...parts.map(p=>rayObstacle(eye,{x:0,y:1,z:0},p)))).toBeCloseTo(STOREY_HEIGHT-.35-1.72);
-        expect(Math.min(...parts.map(p=>rayObstacle(eye,{x:-Math.sign(b.x),y:0,z:0},p)))).toBe(Infinity);
-        expect(Math.min(...parts.map(p=>rayObstacle(eye,{x:Math.sign(b.x),y:0,z:0},p)))).toBeCloseTo(15.5);
+        expect(parts.some(p=>p.width===q&&p.depth===q&&p.height===(n+1)*STOREY_HEIGHT)).toBe(true);
       }
+      expect(parts.some(p=>p.finish==='balcony')).toBe(true);
     }
   });
-  it('walks all sixteen stair flights from the ground to each roof in the real map',()=>{
+  it('walks all sixteen flights from ground to each roof in the real map',()=>{
     const s=new Simulation(7,true),p=s.joinOnline();s.crystals=[];
     for(const b of BUILDING_SITES){
-      const start=buildingStairs(b,0)[0];
-      Object.assign(p,{x:start.x,z:b.z-6.5,y:0,vy:0});
+      const start=stairPoint(b,buildingSize(0)+1.9,b.start);
+      Object.assign(p,{...start,y:0,vy:0});
       for(let n=0;n<b.storeys;n++){
         for(const step of buildingStairs(b,n))walk(s,p,step.x,step.z);
         expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
-        walk(s,p,b.x,b.z+4.6);
+        const end=b.start+b.dir*11.1;
+        const inside=stairPoint(b,buildingSize(n)-4,end);
+        walk(s,p,inside.x,inside.z);
         expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
         if(n+1<b.storeys){
           const next=buildingStairs(b,n+1)[0];
-          walk(s,p,b.x,next.z);walk(s,p,next.x,next.z);
+          const via=stairPoint(b,buildingSize(n+1)-2,b.start);
+          walk(s,p,via.x,via.z);walk(s,p,next.x,next.z);
         }
         expect(s.isGrounded(p)).toBe(true);
       }
     }
   });
-  it('enters the lighthouse, walks six spiral turns and reaches the viewing pad',()=>{
+  it('moves compact lighthouse off river and climbs, holds, descends and exits the actual ladder',()=>{
     const s=new Simulation(7,true),p=s.joinOnline(),l=LIGHTHOUSE;s.crystals=[];
-    expect(lighthouseStairs()).toHaveLength(72);
+    expect(Math.abs(l.z)-l.shaftHalf).toBeGreaterThan(6);
     expect(lighthouse().every(o=>s.obstacles.some(p=>JSON.stringify(p)===JSON.stringify(o)))).toBe(true);
-    Object.assign(p,{x:l.x-9,z:l.z,y:0,vy:0});
-    walk(s,p,l.x-4.9,l.z);
-    for(const step of lighthouseStairs()){
-      walk(s,p,step.x,step.z);
-      expect(p.y,`spiral tread ${step.height}`).toBeGreaterThanOrEqual(step.height-.001);
-      expect(p.y).toBeLessThanOrEqual(step.height+.81);
-    }
-    walk(s,p,l.x,l.z);
-    expect(p.y).toBeCloseTo(l.deck);expect(s.isGrounded(p)).toBe(true);
+    Object.assign(p,{x:l.x-7,z:l.z,y:0,vy:0});
+    walk(s,p,l.ladderX,l.ladderZ);
+    expect(atLighthouseLadder(p)).toBe(true);
+    const input=(z:number,yaw=0)=>s.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:z,yaw}]]));
+    for(let i=0;i<25;i++)input(1);
+    expect(p.y).toBeCloseTo(15);
+    for(let i=0;i<20;i++)input(0);
+    expect(p.y).toBeCloseTo(15);expect(p.vy).toBe(0);
+    for(let i=0;i<10;i++)input(-1);
+    expect(p.y).toBeCloseTo(9);
+    for(let i=0;i<33;i++)input(1);
+    expect(p.y).toBeCloseTo(l.deck);
+    for(let i=0;i<4;i++)input(1,-Math.PI/2);
+    expect(p.x).toBeGreaterThan(l.x+4.2);expect(p.y).toBeCloseTo(l.deck);
+    expect(s.isGrounded(p)).toBe(true);
   });
 });
 

@@ -1,7 +1,7 @@
 import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
 /** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; finish?: 'command' | 'research' | 'warehouse' | 'trim' | 'roof' | 'beacon' | 'beaconBand' | 'lantern'; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; finish?: 'command' | 'research' | 'warehouse' | 'trim' | 'roof' | 'beacon' | 'beaconBand' | 'lantern' | 'balcony' | 'accent'; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
 export interface Crystal { id: number; x: number; z: number }
 export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
@@ -35,7 +35,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '11';
+export const ARENA_MAP_VERSION = '12';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -234,95 +234,101 @@ export function groundShelterSites(existing:readonly Obstacle[]):ShelterSite[]{
 
 export const STOREY_HEIGHT=4.2;
 export const BUILDING_SITES=[
-  {id:'command',x:-70,z:-70,width:32,depth:32,storeys:4},
-  {id:'research',x:70,z:-70,width:32,depth:32,storeys:4},
-  {id:'warehouse',x:-70,z:70,width:32,depth:32,storeys:4},
-  {id:'command',x:70,z:70,width:32,depth:32,storeys:4},
+  {id:'command',x:-70,z:-70,width:32,depth:32,storeys:4,axis:'x',start:6.5,dir:1},
+  {id:'research',x:70,z:-70,width:32,depth:32,storeys:4,axis:'z',start:19,dir:-1},
+  {id:'warehouse',x:-70,z:70,width:32,depth:32,storeys:4,axis:'z',start:5,dir:1},
+  {id:'command',x:70,z:70,width:32,depth:32,storeys:4,axis:'x',start:18,dir:-1},
 ] as const;
 export type BuildingSite=typeof BUILDING_SITES[number];
-/** One straight stair flight on the inward facade per floor. Flights stack
- * with constant 4.2m vertical separation and connect to two separate doors. */
+export function buildingSize(level:number):number{return 32-3*level;}
+export function buildingPoint(site:BuildingSite,u:number,v:number){
+  return {x:Math.sign(site.x)*(86-u),z:Math.sign(site.z)*(86-v)};
+}
+export function stairPoint(site:BuildingSite,normal:number,along:number){
+  return site.axis==='x'?buildingPoint(site,normal,along):buildingPoint(site,along,normal);
+}
 export function buildingStairs(site:BuildingSite,level:number):Obstacle[]{
-  const x=site.x-Math.sign(site.x)*(site.width/2+1.9),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
-  const step=(z:number,d:number,top:number,w=3.4):Obstacle=>({...part(x,site.z+z,w,d,Math.max(0,top-.35),top,'metal'),finish:'trim'});
-  if(level>0)out.push(step(-6.5,1.6,y,3.8));
-  for(let i=0;i<6;i++)out.push(step(-5+i*1.4,1.4,y+(i+1)*.7));
-  out.push(step(4.6,3.8,y+STOREY_HEIGHT,3.8));
+  const q=buildingSize(level),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
+  const step=(along:number,length:number,top:number,width=3.4):Obstacle=>{
+    const {x,z}=stairPoint(site,q+1.9,along);
+    return {...part(x,z,site.axis==='x'?width:length,site.axis==='x'?length:width,Math.max(0,top-.35),top,'metal'),finish:'trim'};
+  };
+  if(level>0)out.push(step(site.start,1.6,y,3.8));
+  for(let i=0;i<6;i++)out.push(step(site.start+site.dir*(1.5+i*1.4),1.4,y+(i+1)*.7));
+  out.push(step(site.start+site.dir*11.1,3.8,y+STOREY_HEIGHT,3.8));
   return out;
 }
 export function largeBuilding(site:BuildingSite):Obstacle[]{
-  const out:Obstacle[]=[],{x,z,width:w,depth:d,storeys}=site;
-  const sx=Math.sign(x),sz=Math.sign(z);
-  const add=(dx:number,dz:number,width:number,depth:number,lo:number,hi:number,kind:'concrete'|'metal',finish:Obstacle['finish']=site.id)=>out.push({...part(x+dx,z+dz,width,depth,lo,hi,kind),finish});
-  // Outer facades physically touch the glacier at +/-86. All openings face
-  // the arena; no inaccessible stair outside the boundary.
-  add(sx*(w/2-.25),0,.5,d,0,storeys*STOREY_HEIGHT,'concrete');
-  add(0,sz*(d/2-.25),w-.5,.5,0,storeys*STOREY_HEIGHT,'concrete');
-  // Full-height piers and columns: one solid each instead of four stacked boxes.
-  for(const [lo,hi] of [[-16,-8.6],[-4.4,2.5],[6.7,16]])add(-sx*w/2,(lo+hi)/2,.5,hi-lo,0,storeys*STOREY_HEIGHT,'concrete');
-  for(const [lo,hi] of [[-16,-12],[-4,4],[12,16]])add((lo+hi)/2,-sz*d/2,hi-lo,.5,0,storeys*STOREY_HEIGHT,'concrete');
-  for(const dx of [-8,8])add(dx,0,.8,.8,0,storeys*STOREY_HEIGHT,'metal','trim');
-  for(let level=0;level<storeys;level++){
-    const y=level*STOREY_HEIGHT,top=(level+1)*STOREY_HEIGHT;
-    // Inward x facade: two wide doorways, aligned with lower/upper landings.
-    for(const door of [-6.5,4.6])add(-sx*w/2,door,.5,4.2,y+3.9,top,'metal','trim');
-    // Inward z facade: two broad window bays or ground entrances.
-    for(const dx of [-8,8]){
-      add(dx,-sz*d/2,8,.5,y+3.35,top,'metal','trim');
-      if(level>0)add(dx,-sz*d/2,8,.5,y,y+1.05,'metal','trim');
+  const out:Obstacle[]=[];
+  const add=(u:number,v:number,w:number,d:number,lo:number,hi:number,k:'concrete'|'metal',f:Obstacle['finish']=site.id)=>{
+    const {x,z}=buildingPoint(site,u,v);out.push({...part(x,z,w,d,lo,hi,k),finish:f});
+  };
+  const face=(axis:'x'|'z',normal:number,along:number,length:number,thick:number,lo:number,hi:number,k:'concrete'|'metal',f:Obstacle['finish']=site.id)=>{
+    if(length<=.001)return;
+    if(axis==='x')add(normal,along,thick,length,lo,hi,k,f);else add(along,normal,length,thick,lo,hi,k,f);
+  };
+  const gaps=(axis:'x'|'z',q:number,openings:number[],half:number,y:number,top:number)=>{
+    let prev=0;
+    for(const center of [...openings].sort((a,b)=>a-b)){
+      const l=center-half,r=center+half;
+      face(axis,q,(prev+l)/2,l-prev,.5,y,top,'concrete');
+      face(axis,q,center,half*2,.5,y+3.9,top,'metal','accent');
+      prev=r;
     }
-    add(0,0,w,d,top-.35,top,'metal',level===storeys-1?'roof':'trim');
-    out.push(...buildingStairs(site,level));
+    face(axis,q,(prev+q)/2,q-prev,.5,y,top,'concrete');
+  };
+  for(let n=0;n<site.storeys;n++){
+    const q=buildingSize(n),y=n*STOREY_HEIGHT,top=(n+1)*STOREY_HEIGHT;
+    add(.25,q/2,.5,q,y,top,'concrete');
+    add(q/2,.25,q-.5,.5,y,top,'concrete');
+    gaps(site.axis,q,[site.start,site.start+site.dir*11.1],2.1,y,top);
+    const other=site.axis==='x'?'z':'x';
+    gaps(other,q,[q*.22,q*.5,q*.78],2,y,top);
+    for(const along of [q*.22,q*.78])if(n>0)face(other,q,along,4,.5,y,y+1,'metal','trim');
+    add(q/2,q/2,q,q,top-.35,top,'metal',n===3?'roof':'balcony');
+    face(other,q+1.25,q/2,q,2.5,top-.35,top,'metal','balcony');
+    face(other,q+2.4,q/2,q,.2,top,top+.9,'metal','trim');
+    for(const along of [1,q-1])face(other,q+.25,along,.65,.65,y,top,'metal','accent');
+    add(q*.42,q*.42,1,1,y,y+1.15,'concrete','trim');
+    out.push(...buildingStairs(site,n));
   }
-  for(const side of [-1,1])add(0,side*d/2-.25*side,w,.5,storeys*STOREY_HEIGHT,storeys*STOREY_HEIGHT+.9,'metal','trim');
-  // Roof parapet on inward x, leaving stair exit at +4.6.
-  for(const [lo,hi] of [[-16,2.5],[6.7,16]])add(-sx*w/2,(lo+hi)/2,.5,hi-lo,storeys*STOREY_HEIGHT,storeys*STOREY_HEIGHT+.9,'metal','trim');
+  const q=buildingSize(3),y=4*STOREY_HEIGHT;
+  add(q*.35,q*.35,4,3,y,y+1.6,'metal','accent');
+  add(q*.35,q*.35,3.4,2.4,y+1.6,y+1.9,'metal','roof');
   return out;
 }
-export const LIGHTHOUSE={x:44,z:0,radius:4.9,stepsPerTurn:12,turns:6,rise:.4,deck:28.8} as const;
-export function lighthouseStairs():Obstacle[]{
-  const l=LIGHTHOUSE;
-  return Array.from({length:l.stepsPerTurn*l.turns},(_,i)=>{
-    const angle=Math.PI+(i+1)*2*Math.PI/l.stepsPerTurn,y=(i+1)*l.rise;
-    return {...part(l.x+l.radius*Math.cos(angle),l.z+l.radius*Math.sin(angle),2.6,2.6,Math.max(0,y-.25),y,'metal'),finish:'trim' as const};
-  });
+export const LIGHTHOUSE={x:58,z:-18,deck:28.8,shaftHalf:4.8,ladderX:60.8,ladderZ:-18} as const;
+export function atLighthouseLadder(a:Pick<Actor,'x'|'y'|'z'>):boolean{
+  return Math.abs(a.x-LIGHTHOUSE.ladderX)<=1.1&&Math.abs(a.z-LIGHTHOUSE.ladderZ)<=1.25&&a.y>=-.001&&a.y<=LIGHTHOUSE.deck+.001;
 }
-/** Walkable spiral, enclosed shaft, open ground door, observation balcony
- * and lantern canopy. Every tread and wall is real shared collision geometry. */
 export function lighthouse():Obstacle[]{
   const {x,z,deck}=LIGHTHOUSE,out:Obstacle[]=[];
   const add=(dx:number,dz:number,w:number,d:number,lo:number,hi:number,finish:Obstacle['finish']='beacon')=>out.push({...part(x+dx,z+dz,w,d,lo,hi,'concrete'),finish});
   for(let band=0;band<6;band++){
     const lo=band*4.8,hi=(band+1)*4.8,finish=band%2?'beaconBand':'beacon';
-    // Chamfer-like corner courses, with a 3.6m clear door facing the arena.
     for(const sign of [-1,1]){
-      add(0,sign*7.5,11.4,.7,lo,hi,finish);
+      add(0,sign*4.8,7.8,.6,lo,hi,finish);
       if(sign===-1&&band===0){
-        for(const dir of [-1,1])add(-7.5,dir*3.75,.7,3.9,lo,hi,finish);
-        add(-7.5,0,.7,3.6,3.5,hi,finish);
-      }else add(sign*7.5,0,.7,11.4,lo,hi,finish);
-      for(const dir of [-1,1])add(sign*6.55,dir*6.55,1.9,1.9,lo,hi,finish);
+        for(const dir of [-1,1])add(-4.8,dir*3,.6,2.4,lo,hi,finish);
+        add(-4.8,0,.6,3.6,3.5,hi,finish);
+      }else add(sign*4.8,0,.6,7.8,lo,hi,finish);
+      for(const dir of [-1,1])add(sign*4.25,dir*4.25,1.1,1.1,lo,hi,finish);
     }
   }
-  add(0,0,2.4,2.4,0,deck-.35,'trim');
-  out.push(...lighthouseStairs());
-  // Central viewing pad, and a perimeter balcony with an open spiral well.
-  add(0,0,4.4,4.4,deck-.35,deck,'trim');
-  add(-3.6,0,3.2,1.8,deck-.35,deck,'trim');
-  add(-6.5,0,3.1,2.0,deck-.35,deck,'trim');
+  add(-2.2,0,7.6,12,deck-.35,deck,'balcony');
+  add(5.1,0,1.8,12,deck-.35,deck,'balcony');
   for(const sign of [-1,1]){
-    add(sign*7,0,2.4,16.4,deck-.35,deck,'trim');
-    add(0,sign*7,11.6,2.4,deck-.35,deck,'trim');
-    add(sign*8.1,0,.3,16.4,deck,deck+1,'trim');
-    add(0,sign*8.1,16.4,.3,deck,deck+1,'trim');
-    for(const dir of [-1,1])add(sign*1.8,dir*1.8,.35,.35,deck,deck+3.9,'trim');
+    add(2.9,sign*3.8,2.6,4.4,deck-.35,deck,'balcony');
+    add(sign*5.9,0,.2,12,deck,deck+.9,'trim');
+    add(0,sign*5.9,12,.2,deck,deck+.9,'trim');
+    for(const dir of [-1,1])add(sign*2.5,dir*2.5,.35,.35,deck,deck+3.9,'trim');
   }
-  add(0,0,6,6,deck+3.9,deck+4.4,'roof');
+  add(0,0,7,7,deck+3.9,deck+4.4,'roof');
   add(0,0,2.5,2.5,deck+4.4,deck+5.5,'lantern');
   return out;
 }
 
-/** Map 11: four wall-attached forts and a lighthouse; preserve open lanes. */
+/** Map 12: stepped corner forts and compact climbable lighthouse. */
 export function glacierGround():Obstacle[]{
   const out:Obstacle[]=[];
   const add=(x:number,z:number,w:number,d:number,lo:number,hi:number,kind:NonNullable<Obstacle['kind']>)=>out.push(part(x,z,w,d,lo,hi,kind));
@@ -373,7 +379,7 @@ export function glacierGround():Obstacle[]{
     for(let j=0;j<3;j++)add(x+7+j*2.1,z,2.1,3,0,3.4-j*1.3,'terrace');
   }
   // Low, irregular cover on outer lanes (keeps navigation and spawning open).
-  for(const [x,z,w,d,h] of [[-15,-65,8,4,2.1],[8,-67,4,6,1.5],[-13,66,5,7,2.4],[10,68,7,4,1.3],[-57,23,5,4,2.1],[57,-23,5,4,2.1],[-24,-72,6,3,1.3],[24,72,6,3,1.3]])add(x,z,w,d,0,h,'dense');
+  for(const [x,z,w,d,h] of [[-15,-65,8,4,2.1],[8,-67,4,6,1.5],[-13,66,5,7,2.4],[10,68,7,4,1.3],[-57,23,5,4,2.1],[-24,-72,6,3,1.3],[24,72,6,3,1.3]])add(x,z,w,d,0,h,'dense');
   return out;
 }
 export const FLOATING_ISLANDS=[
@@ -791,6 +797,19 @@ export class Simulation {
     if(input.jump&&this.isGrounded(a))a.vy=7.2;
     const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=input.sprint?SPRINT_SPEED:WALK_SPEED;
     const fw=direction(yaw), right={x:Math.cos(yaw),z:-Math.sin(yaw)};
+    // Position-derived ladder shared by prediction and authoritative simulation.
+    if(this.online&&atLighthouseLadder(a)&&this.obstacles.some(o=>o.finish==='lantern')){
+      const climb=Math.max(-1,Math.min(1,input.moveZ));
+      if((a.y>0&&a.y<LIGHTHOUSE.deck)||(a.y<=0&&climb>0)||(a.y>=LIGHTHOUSE.deck&&climb<0)){
+        a.y=Math.max(0,Math.min(LIGHTHOUSE.deck,a.y+climb*6*dt));
+        a.vy=0;return;
+      }
+      if(a.y>=LIGHTHOUSE.deck){
+        a.vy=0;
+        this.move(a,(right.x*input.moveX+fw.x*input.moveZ)/scale*speed*dt,(right.z*input.moveX+fw.z*input.moveZ)/scale*speed*dt,false);
+        return;
+      }
+    }
     const steps=Math.max(1,Math.ceil(dt*60)),sub=dt/steps;
     for(let i=0;i<steps;i++){
       this.fall(a,sub);
