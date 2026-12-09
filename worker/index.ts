@@ -88,7 +88,7 @@ export class Arena extends DurableObject<Env>{
   constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS player_names (member TEXT PRIMARY KEY,name TEXT NOT NULL)');this.refreshRanking();}
   async fetch(req:Request):Promise<Response>{
     if(new URL(req.url).pathname==='/presence'&&req.method==='GET'){
-      const now=Date.now();return json({names:[...this.peers.values()].filter(p=>p.expires>now&&p.ws.readyState===WebSocket.OPEN).map(p=>p.member.name)});
+      const now=Date.now();return json({names:[...this.peers.values()].filter(p=>p.expires>now&&p.ws.readyState===WebSocket.OPEN).map(p=>p.member.name),chat:this.chat});
     }
     if(new URL(req.url).pathname!=='/connect'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({error:'not found'},404);
     const member={id:req.headers.get('x-member-id')??'',name:decodeURIComponent(req.headers.get('x-member-name')??'')};

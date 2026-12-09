@@ -250,3 +250,34 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
  .chat-enabled #leave-online{width:36px;min-width:36px;flex-basis:36px}
  #arena-chat-log{left:0;top:calc(100% + 4px);width:40vw;max-height:26vh}
 }
+
+/* Read-only lobby chat shares the existing presence refresh, never a game slot. */
+#lobby-social{position:absolute;right:max(24px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));width:min(560px,calc(50% - max(24px,env(safe-area-inset-right))));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;gap:8px;text-align:left}
+#lobby-social #lobby-presence,#lobby-chat{position:relative;inset:auto;transform:none;width:100%;min-width:0;background:#0a2131e8;border:1px solid #aacdd34f;border-radius:7px;padding:12px;text-align:left}
+#lobby-chat h2{font-size:10px;font-weight:800;letter-spacing:1.5px;color:#d2e5e9;margin:0}
+#lobby-chat-status{font-size:11px;color:#b6cbd4;margin:7px 0 0;overflow-wrap:anywhere}
+#lobby-chat-status:empty{display:none}
+#lobby-chat-log{list-style:none;margin:7px 0 0;padding:0;max-height:112px;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+#lobby-chat-log:empty{display:none}
+#lobby-chat-log li{font-size:11px;line-height:1.3;padding:4px 0;border-top:1px solid #c5e2e51b;overflow-wrap:anywhere}
+#lobby-chat-log b{color:var(--acid)}
+@media(orientation:landscape) and (max-height:400px){
+ #lobby-social{bottom:max(10px,env(safe-area-inset-bottom));gap:5px}
+ #lobby-social #lobby-presence,#lobby-chat{padding:8px}
+ #lobby-chat-log{max-height:95px}
+}
+@media(orientation:portrait){
+ #start-screen:has(#lobby-social:not([hidden])){display:grid;grid-template-rows:auto minmax(0,1fr);gap:12px;padding:max(64px,calc(env(safe-area-inset-top) + 48px)) 0 max(12px,env(safe-area-inset-bottom));}
+ #start-screen:has(#lobby-social:not([hidden])) .start-content{position:relative;top:auto;left:auto;transform:none;align-self:start;margin:0 auto}
+ #lobby-social{position:relative;inset:auto;transform:none;width:min(86%,340px);margin:0 auto;grid-template-columns:1fr;grid-template-rows:minmax(0,auto) auto;align-content:end;align-items:stretch;min-height:0;gap:7px}
+ #lobby-chat{min-height:0;display:flex;flex-direction:column}
+ #lobby-chat-log{min-height:0;max-height:112px}
+ #lobby-social #lobby-presence{padding:10px}
+}
+@media(orientation:portrait) and (max-height:550px){
+ #start-screen:has(#lobby-social:not([hidden])){padding-top:max(50px,calc(env(safe-area-inset-top) + 38px));gap:6px}
+ #lobby-social #lobby-presence,#lobby-chat{padding:6px}
+ #lobby-chat-log{max-height:65px}
+ #lobby-names{max-height:45px}
+ #lobby-pages button{min-height:22px}
+}

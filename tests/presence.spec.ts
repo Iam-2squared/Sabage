@@ -5,14 +5,16 @@ test.describe('online player presence',()=>{
   test('shows only connected authenticated display names and updates without firing',async({page})=>{
     const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/api/session',route=>route.fulfill({json:{member:{name:'Me'}}}));
-    let lobbyRequests=0;
-    await page.route('**/api/presence',route=>{lobbyRequests++;return route.fulfill({json:{names:['雪 <b>Lobby</b>','Another player']}});});
+    let lobbyRequests=0,lobbyChat=[{id:1,name:'雪',text:'<b>hello</b>'}];
+    let arenaConnections=0;
+    await page.route('**/api/presence',route=>{lobbyRequests++;return route.fulfill({json:{names:['雪 <b>Lobby</b>','Another player'],chat:lobbyChat}});});
     const actor=(id:number,name:string,alive=true)=>({id,displayName:name,isPlayer:id===1,x:id*3,y:0,z:0,vy:0,yaw:0,hp:100,shield:0,shotsFired:0,kills:0,alive});
     let seq=0;
     let sendChat:(messages:any[])=>void=()=>{};
     let send:(actors:ReturnType<typeof actor>[])=>void=()=>{};
     const inputs:any[]=[];
     await page.routeWebSocket('**/api/arena?map=*',ws=>{
+      arenaConnections++;
       send=actors=>ws.send(JSON.stringify({type:'snapshot',seq:++seq,self:1,actors,crystals:[],shots:[],killFeed:[{id:1,killerId:1,victimId:2,killerName:'Long Player Name 123456',victimName:'Opponent with long name',at:0}],elapsed:seq*.05,ranking:[{rank:1,name:'Offline winner',kills:999,self:false}]}));
       sendChat=messages=>ws.send(JSON.stringify({type:'chat',messages}));
       ws.onMessage(msg=>{const input=JSON.parse(String(msg));inputs.push(input);if(input.type==='chat')sendChat([{id:7,name:'Me',text:input.text}]);});
@@ -27,7 +29,24 @@ test.describe('online player presence',()=>{
     await expect(page.locator('#start-screen .eyebrow,#start-screen .tagline,.start-footer,.orientation-hint')).toHaveCount(0);
     await expect(page.locator('#world canvas')).toBeHidden();
     await expect(page.locator('#start-screen')).toHaveCSS('background-image',/lobby-art/);
-    expect(lobbyRequests).toBe(1);
+    await expect(page.locator('#lobby-chat-log')).toContainText('<b>hello</b>');
+    await expect(page.locator('#lobby-chat-log b')).toHaveCount(1);
+    expect(arenaConnections).toBe(0);
+    await expect(page.locator('#arena-chat-form')).toBeHidden();
+    await page.keyboard.press('t');await expect(page.locator('#chat-input')).not.toBeFocused();
+    for(const [width,height] of [[844,390],[568,320],[390,844],[320,480]]){
+      await page.setViewportSize({width,height});
+      const chat=(await page.locator('#lobby-chat').boundingBox())!,members=(await page.locator('#lobby-presence').boundingBox())!,start=(await page.locator('#start').boundingBox())!;
+      if(width>height)expect(chat.x+chat.width).toBeLessThanOrEqual(members.x);
+      else expect(chat.y+chat.height).toBeLessThanOrEqual(members.y);
+      expect(chat.x>=0&&chat.y>=0&&members.x+members.width<=width+1&&members.y+members.height<=height+1).toBe(true);
+      expect(start.x+start.width<=chat.x+1||start.y+start.height<=chat.y+1||chat.y+chat.height<=start.y+1).toBe(true);
+    }
+    await page.setViewportSize({width:844,height:390});
+    lobbyChat=Array.from({length:4},(_,i)=>({id:i+2,name:'Lobby',text:'new '+i}));
+    await expect(page.locator('#lobby-chat-log li')).toHaveCount(4);
+    await expect(page.locator('#lobby-chat-log li').last()).toContainText('new 3');
+    expect(lobbyRequests).toBeGreaterThanOrEqual(2);expect(arenaConnections).toBe(0);
     await page.locator('#start').tap();
     await expect(page.locator('#lobby-presence')).toBeHidden();
     await expect(page.locator('#world canvas')).toBeVisible();
@@ -65,8 +84,14 @@ test.describe('online player presence',()=>{
     await expect(page.locator('#arena-chat-log li b')).toHaveCount(4);
     const log=(await page.locator('#arena-chat-log').boundingBox())!;
     expect(log.x).toBeGreaterThan(exit.x+exit.width);expect(log.x+log.width).toBeLessThanOrEqual(radar.x);
-    await page.locator('#chat-input').tap();
+    await page.keyboard.press('t');
+    await expect(page.locator('#chat-input')).toBeFocused();
+    await expect(page.locator('#chat-input')).toHaveValue('');
     await page.locator('#chat-input').fill('wasd 日本語');
+    await page.locator('#chat-input').dispatchEvent('compositionstart');
+    await page.locator('#chat-input').press('Enter');
+    expect(inputs.filter(i=>i.type==='chat')).toHaveLength(0);
+    await page.locator('#chat-input').dispatchEvent('compositionend');
     await page.locator('#chat-input').press('Space');
     await page.locator('#chat-input').press('Enter');
     await expect(page.locator('#arena-chat-log li')).toHaveCount(1);

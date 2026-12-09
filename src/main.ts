@@ -3,6 +3,7 @@ import { Controls } from './controls';
 import { GameRenderer } from './renderer';
 import { BattleAudio } from './audio';
 import { OnlineClient, type RankingEntry } from './online-client';
+import type {ChatMessage} from './chat';
 import { Simulation, IDLE_INPUT, type Actor, type KillEvent } from './simulation';
 import { Radar } from './radar';
 import { DamageLabels } from './damage-labels';
@@ -25,8 +26,23 @@ function boot() {
   let lastSnapshot = 0, nextSend=0;
   let connecting=false;
   let lobbyTimer:ReturnType<typeof setInterval>|undefined,lobbyGeneration=0,lobbyLoading=false,lobbyNames:string[]=[],lobbyPage=0;
-  const lobbyPanel=element('lobby-presence'),lobbyList=element('lobby-names');
+  const lobbyPanel=element('lobby-social'),lobbyList=element('lobby-names');
   const lobbyCount=element('lobby-count'),lobbyStatus=element('lobby-status');
+  const lobbyChatLog=element('lobby-chat-log'),lobbyChatStatus=element('lobby-chat-status');
+  let lobbyChatKey='';
+  function fillChatList(list:HTMLElement,history:ChatMessage[]){
+    list.replaceChildren();
+    for(const message of history){
+      const li=document.createElement('li'),name=document.createElement('b'),body=document.createElement('span');
+      name.textContent=message.name;body.textContent=message.text;li.append(name,document.createTextNode(' '),body);list.append(li);
+    }
+    list.scrollTop=list.scrollHeight;
+  }
+  function renderLobbyChat(history:ChatMessage[],status=''){
+    const key=JSON.stringify(history);
+    if(key!==lobbyChatKey){lobbyChatKey=key;fillChatList(lobbyChatLog,history);}
+    lobbyChatStatus.textContent=status||(history.length?'':'まだ発言はありません');
+  }
   function renderLobbyNames(){
     const pages=Math.max(1,Math.ceil(lobbyNames.length/5));lobbyPage=Math.min(lobbyPage,pages-1);
     lobbyList.replaceChildren();
@@ -38,22 +54,24 @@ function boot() {
   }
   function stopLobbyPresence(){
     if(lobbyTimer!==undefined)clearInterval(lobbyTimer);lobbyTimer=undefined;lobbyGeneration++;lobbyLoading=false;lobbyNames=[];lobbyPage=0;
-    lobbyPanel.hidden=true;lobbyCount.textContent='—';lobbyStatus.textContent='取得中…';renderLobbyNames();
+    lobbyPanel.hidden=true;lobbyCount.textContent='—';lobbyStatus.textContent='取得中…';renderLobbyNames();renderLobbyChat([],'取得中…');
   }
   async function refreshLobby(){
     if(!client?.member||screen!=='start'||document.hidden||lobbyLoading)return;
     const generation=lobbyGeneration;lobbyLoading=true;
     try{
-      const names=await client.presence();if(generation!==lobbyGeneration||screen!=='start'||!client.member)return;
-      lobbyNames=names.sort((a,b)=>a.localeCompare(b,'ja'));lobbyCount.textContent=String(names.length);
-      lobbyStatus.textContent=names.length?'':'現在対戦中のプレイヤーはいません';renderLobbyNames();
-    }catch{if(generation===lobbyGeneration){lobbyNames=[];lobbyCount.textContent='—';lobbyStatus.textContent='接続状況を取得できません';renderLobbyNames();}}
+      const {names,chat}=await client.presence();if(generation!==lobbyGeneration||screen!=='start'||!client.member)return;
+      names.sort((a,b)=>a.localeCompare(b,'ja'));
+      if(JSON.stringify(names)!==JSON.stringify(lobbyNames)){lobbyNames=names;renderLobbyNames();}
+      lobbyCount.textContent=String(names.length);
+      lobbyStatus.textContent=names.length?'':'現在対戦中のプレイヤーはいません';renderLobbyChat(chat);
+    }catch{if(generation===lobbyGeneration){lobbyNames=[];lobbyCount.textContent='—';lobbyStatus.textContent='接続状況を取得できません';renderLobbyNames();renderLobbyChat([],'チャットを取得できません');}}
     finally{if(generation===lobbyGeneration)lobbyLoading=false;}
   }
   function syncLobbyPresence(){
     if(!client?.member||screen!=='start'){stopLobbyPresence();return;}
     lobbyPanel.hidden=false;
-    if(lobbyTimer===undefined){void refreshLobby();lobbyTimer=setInterval(()=>void refreshLobby(),15000);}
+    if(lobbyTimer===undefined){void refreshLobby();lobbyTimer=setInterval(()=>void refreshLobby(),3000);}
   }
   element('lobby-prev').addEventListener('click',()=>{if(lobbyPage>0){lobbyPage--;renderLobbyNames();}});
   element('lobby-next').addEventListener('click',()=>{if((lobbyPage+1)*5<lobbyNames.length){lobbyPage++;renderLobbyNames();}});
@@ -154,16 +172,11 @@ function boot() {
   let firstPerson=false;
   const chatForm=element<HTMLFormElement>('arena-chat-form'),chatInput=element<HTMLInputElement>('chat-input');
   const chatLog=element('arena-chat-log'),chatStatus=element('chat-status');
-  let chatEditing=false,chatKey='',chatStatusTimer:ReturnType<typeof setTimeout>|undefined;
+  let chatEditing=false,chatComposing=false,chatHadMouseLock=false,chatKey='',chatStatusTimer:ReturnType<typeof setTimeout>|undefined;
   function renderChat(){
     const history=screen==='battle'?(client?.chat??[]):[];
     const key=JSON.stringify(history);if(key===chatKey)return;chatKey=key;
-    chatLog.replaceChildren();
-    for(const message of history){
-      const li=document.createElement('li'),name=document.createElement('b'),body=document.createElement('span');
-      name.textContent=message.name;body.textContent=message.text;li.append(name,document.createTextNode(' '),body);chatLog.append(li);
-    }
-    chatLog.hidden=!history.length;chatLog.scrollTop=chatLog.scrollHeight;
+    chatLog.hidden=!history.length;fillChatList(chatLog,history);
   }
   function showChatStatus(message:string){
     chatStatus.textContent=message;chatStatus.hidden=false;
@@ -174,8 +187,10 @@ function boot() {
     const v=window.visualViewport;
     chatForm.style.setProperty('--keyboard-offset',chatEditing&&v?Math.max(0,innerHeight-v.height-v.offsetTop)+'px':'0px');
   }
-  function closeChat(){
-    chatInput.blur();chatEditing=false;chatForm.classList.remove('editing');updateChatViewport();
+  function closeChat(resumeMouse=false){
+    const relock=resumeMouse&&chatHadMouseLock&&screen==='battle'&&!observing;
+    chatInput.blur();chatEditing=false;chatComposing=false;chatHadMouseLock=false;chatForm.classList.remove('editing');updateChatViewport();
+    if(relock)controls.requestMouseLock();
   }
   if(client){
     element('battle-screen').classList.add('chat-enabled');
@@ -183,28 +198,34 @@ function boot() {
     client.onChat=renderChat;client.onChatError=showChatStatus;
     chatInput.addEventListener('focus',()=>{
       if(screen!=='battle')return;
+      chatHadMouseLock=document.pointerLockElement===element('app');
       chatEditing=true;controls.setEnabled(false);chatForm.classList.add('editing');closePlayers();updateChatViewport();
     });
     chatInput.addEventListener('blur',()=>{
-      chatEditing=false;chatForm.classList.remove('editing');updateChatViewport();
+      chatEditing=false;chatComposing=false;chatHadMouseLock=false;chatForm.classList.remove('editing');updateChatViewport();
       controls.setEnabled(screen==='battle'&&!observing);
     });
     window.visualViewport?.addEventListener('resize',updateChatViewport);
     window.visualViewport?.addEventListener('scroll',updateChatViewport);
     element('chat-send').addEventListener('pointerdown',e=>{if(document.activeElement===chatInput)e.preventDefault();});
     chatForm.addEventListener('submit',e=>{
-      e.preventDefault();if(screen!=='battle')return;
+      e.preventDefault();if(screen!=='battle'||chatComposing)return;
       if(!chatInput.value.trim()){chatInput.focus();return;}
-      if(client.sendChat(chatInput.value)){chatInput.value='';chatStatus.hidden=true;closeChat();}
+      if(client.sendChat(chatInput.value)){chatInput.value='';chatStatus.hidden=true;closeChat(true);}
       else showChatStatus('送信できません。少し間隔を空けてください');
     });
+    chatInput.addEventListener('compositionstart',()=>{chatComposing=true;});
+    chatInput.addEventListener('compositionend',()=>{chatComposing=false;});
     chatInput.addEventListener('keydown',e=>{
       e.stopPropagation();
-      if(e.key==='Escape'){e.preventDefault();closeChat();}
+      // IME confirmation is not a send; the next Enter submits.
+      if(e.isComposing||chatComposing||e.keyCode===229)return;
+      if(e.key==='Escape'){e.preventDefault();closeChat(true);}
+      if(e.key==='Enter'){e.preventDefault();if(!e.repeat)chatForm.requestSubmit();}
     });
     document.addEventListener('keydown',e=>{
-      if(e.key==='Enter'&&!e.isComposing&&!e.repeat&&screen==='battle'&&!chatEditing&&!(e.target instanceof Element&&e.target.closest('input,button,textarea,select'))){
-        e.preventDefault();chatInput.focus();
+      if(e.code==='KeyT'&&!e.isComposing&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&screen==='battle'&&!chatEditing&&!(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))){
+        e.preventDefault();chatInput.focus({preventScroll:true});
       }
     });
   }
