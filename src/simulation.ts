@@ -1,7 +1,7 @@
 import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
 /** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; finish?: 'command' | 'research' | 'warehouse' | 'trim' | 'roof'; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
 export interface Crystal { id: number; x: number; z: number }
 export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
@@ -35,7 +35,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '9';
+export const ARENA_MAP_VERSION = '10';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -232,7 +232,58 @@ export function groundShelterSites(existing:readonly Obstacle[]):ShelterSite[]{
   return sites;
 }
 
-/** Map 8: six distinct ground districts, with broad lanes between them.
+export const STOREY_HEIGHT=4.2;
+export const BUILDING_SITES=[
+  {id:'command',x:0,z:-17,width:24,depth:16,storeys:3},
+  {id:'research',x:38,z:-45,width:18,depth:18,storeys:2},
+  {id:'warehouse',x:43,z:55,width:20,depth:18,storeys:2},
+] as const;
+export type BuildingSite=typeof BUILDING_SITES[number];
+/** Real exterior stairs and open interiors; the same finite solids are used
+ * by rendering, movement, camera and projectile tests. No elevators or new physics.
+ * Flights alternate sides; each upper landing opens directly onto its floor. */
+export function buildingStairs(site:BuildingSite,level:number):Obstacle[]{
+  const side=level%2===0?-1:1,dir=level%2===0?1:-1;
+  const x=site.x+side*(site.width/2+1.9),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
+  const step=(z:number,d:number,top:number,w=3.4):Obstacle=>({...part(x,site.z+dir*z,w,d,Math.max(0,top-.35),top,'metal'),finish:'trim'});
+  if(level>0)out.push(step(-6.5,3.6,y,3.8));
+  for(let i=0;i<6;i++)out.push(step(-5+i*1.4,1.4,y+(i+1)*.7));
+  out.push(step(4.6,3.8,y+STOREY_HEIGHT,3.8));
+  return out;
+}
+export function largeBuilding(site:BuildingSite):Obstacle[]{
+  const out:Obstacle[]=[],{x,z,width:w,depth:d,storeys}=site;
+  const add=(dx:number,dz:number,width:number,depth:number,lo:number,hi:number,kind:'concrete'|'metal',finish:Obstacle['finish']=site.id)=>out.push({...part(x+dx,z+dz,width,depth,lo,hi,kind),finish});
+  for(let level=0;level<storeys;level++){
+    const y=level*STOREY_HEIGHT,top=(level+1)*STOREY_HEIGHT;
+    // The long walls have one genuine door per side, aligned with the
+    // alternating stair landings. Door lintels leave full player headroom.
+    const door=level%2===0?-5.2:5.2,halfDoor=2.1;
+    for(const side of [-1,1]){
+      const left=door-halfDoor+d/2,right=d/2-door-halfDoor;
+      if(left>.01)add(side*w/2,-d/2+left/2,.5,left,y,top,'concrete');
+      if(right>.01)add(side*w/2,door+halfDoor+right/2,.5,right,y,top,'concrete');
+      add(side*w/2,door,.5,halfDoor*2,y+3.9,top,'metal','trim');
+    }
+    // Broad front/back openings: ground entrances, real upper-floor windows.
+    // Side posts and a continuous contrasting lintel give a clear facade rhythm.
+    const opening=site.id==='warehouse'?7:site.id==='command'?6:5;
+    for(const side of [-1,1]){
+      const pier=(w-opening)/2;
+      for(const sign of [-1,1])add(sign*(opening/2+pier/2),side*d/2,pier+.25,.5,y,top,'concrete');
+      add(0,side*d/2,opening,.5,y+3.35,top,'metal','trim');
+      if(level>0)add(0,side*d/2,opening,.5,y,y+1.05,'metal','trim');
+    }
+    // Full walkable slab. Stairs stay outside, so no internal head collisions.
+    add(0,0,w+.5,d+.5,top-.35,top,'metal',level===storeys-1?'roof':'trim');
+    out.push(...buildingStairs(site,level));
+  }
+  // Roof end parapets; the exterior stair landings remain open.
+  for(const side of [-1,1])add(0,side*d/2,w,.35,storeys*STOREY_HEIGHT,storeys*STOREY_HEIGHT+.9,'metal','trim');
+  return out;
+}
+
+/** Map 10: six distinct ground districts, with broad lanes between them.
  * All traversable surfaces and tunnel roofs are shared finite collision boxes.
  * Reuse the existing material palette and avoid per-frame decorative physics. */
 export function glacierGround():Obstacle[]{
@@ -246,21 +297,9 @@ export function glacierGround():Obstacle[]{
   }
   add(-43,-43,16,22,5.2,6.8,'terrace');
   add(-43,-43,11,16,6.8,8.3,'terrace');
-  // NE research station: open building, roof and low stair access.
-  for(const x of [31,45])add(x,-45,.7,17,0,4.5,'concrete');
-  add(38,-53,14,.7,0,4.5,'concrete');
-  for(const x of [33.5,42.5])add(x,-37,5,.7,0,4.5,'concrete');
-  add(38,-37,4,.7,3.5,4.5,'metal');
-  add(38,-45,14.7,17.7,4.5,5,'metal');
-  for(let i=0;i<5;i++)add(49+i*2.6,-45,2.6,3,0,4.2-i*.85,'terrace');
-  // Central compound: two open sides, varied cover, clear cross-lanes.
-  add(-13,-13,11,.7,0,3.6,'concrete');
-  add(-18,-8,.7,10,0,3.6,'concrete');
-  add(-13,-8,11,10,3.6,4.1,'metal');
-  add(13,13,11,.7,0,3.6,'concrete');
-  add(18,8,.7,10,0,3.6,'concrete');
-  add(13,8,11,10,3.6,4.1,'metal');
-  for(const [x,z] of [[-23,3],[23,-3],[-6,23],[6,-23]])add(x,z,4,3,0,1.6,'dense');
+  // The three main facilities replace the previous small sheds and gantry.
+  for(const site of BUILDING_SITES)out.push(...largeBuilding(site));
+  for(const [x,z] of [[-23,3],[23,-3],[-6,23]])add(x,z,4,3,0,1.6,'dense');
   // E/W frozen river banks: intermittent cover and two walkable crossings.
   for(const x of [-61,-42,42,61]){
     add(x,-5,8,2.5,0,.75,'terrace');
@@ -274,11 +313,6 @@ export function glacierGround():Obstacle[]{
     add(x,z,7,7,0,4.5,'terrace');
     add(x,z,3,3,0,6.4,'terrace');
   }
-  // SE industrial yard: cross-connected lanes between containers and gantry.
-  for(const [x,z] of [[35,38],[47,38],[35,51],[47,51]])add(x,z,6,3,0,2.7,'container');
-  for(const x of [35,47])for(const z of [40,49])add(x,z,.7,.7,0,5.4,'metal');
-  for(const z of [40,49])add(41,z,12.7,.7,5.4,6,'metal');
-  add(41,44.5,5,9.7,5.4,6,'metal');
   // Larger contiguous terrain features, rather than scattering little cubes.
   // Broad snow terraces form two climbable ridges beside the central lanes.
   for(const [x,z] of [[-35,17],[35,-17]]){
