@@ -1,0 +1,51 @@
+import {test,expect} from '@playwright/test';
+
+test.describe('online player presence',()=>{
+  test.use({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  test('shows only connected authenticated display names and updates without firing',async({page})=>{
+    const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/api/session',route=>route.fulfill({json:{member:{name:'Me'}}}));
+    const actor=(id:number,name:string,alive=true)=>({id,displayName:name,isPlayer:id===1,x:id*3,y:0,z:0,vy:0,yaw:0,hp:100,shield:0,shotsFired:0,kills:0,alive});
+    let seq=0;
+    let send:(actors:ReturnType<typeof actor>[])=>void=()=>{};
+    const inputs:any[]=[];
+    await page.routeWebSocket('**/api/arena?map=*',ws=>{
+      send=actors=>ws.send(JSON.stringify({type:'snapshot',seq:++seq,self:1,actors,crystals:[],shots:[],killFeed:[],elapsed:seq*.05,ranking:[{rank:1,name:'Offline winner',kills:999,self:false}]}));
+      ws.onMessage(msg=>{inputs.push(JSON.parse(String(msg)));});
+      send([actor(1,'Me'),actor(2,'雪 <b>Test</b>'),actor(3,'Other',false)]);
+    });
+    await page.goto('/?online');
+    await expect(page.locator('#start')).toBeVisible();
+    await page.locator('#start').tap();
+    await expect(page.locator('#alive')).toHaveText('3');
+    await page.locator('#players-toggle').tap();
+    const panel=page.locator('#online-players'),list=page.locator('#online-player-list');
+    await expect(panel).toBeVisible();
+    await expect(list.locator('li')).toHaveCount(3);
+    await expect(list.locator('li').first()).toHaveText('MeYOU');
+    await expect(list).toContainText('雪 <b>Test</b>');
+    await expect(list.locator('b')).toHaveCount(0);
+    await expect(list).toContainText('Other');
+    await expect(list).not.toContainText('Offline winner');
+    send([actor(1,'Me'),actor(2,'Renamed')]);
+    await expect(page.locator('#alive')).toHaveText('2');
+    await expect(list.locator('li')).toHaveCount(2);
+    await expect(list).toContainText('Renamed');
+    await expect(list).not.toContainText('Other');
+    send([actor(1,'Me'),...Array.from({length:19},(_,i)=>actor(i+2,'User '+String(i+1).padStart(2,'0')))]);
+    await expect(page.locator('#alive')).toHaveText('20');
+    await expect(list.locator('li')).toHaveCount(5);
+    await expect(page.locator('#players-page')).toHaveText('1 / 4');
+    await page.locator('#players-next').tap();
+    await expect(page.locator('#players-page')).toHaveText('2 / 4');
+    await page.locator('#players-prev').tap();
+    await expect(page.locator('#players-page')).toHaveText('1 / 4');
+    await page.locator('#players-toggle').tap();
+    await expect(panel).toBeHidden();
+    await page.locator('#players-toggle').tap();
+    await page.locator('#leave-online').tap();
+    await expect(panel).toBeHidden();
+    expect(inputs.every(i=>!i.shoot)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
