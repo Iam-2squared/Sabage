@@ -20,9 +20,9 @@ export interface PlayerInput {
 }
 export interface Result { won: boolean; rank: number }
 export const SNOWBALLS = [
-  { y: 0.65, radius: 0.65, head: false },
-  { y: 1.62, radius: 0.5, head: false },
-  { y: 2.38, radius: 0.35, head: true },
+  { y: .79, radius: .87, head: false },
+  { y: 1.83, radius: .57, head: false },
+  { y: 2.60, radius: .43, head: true },
 ] as const;
 export const MAX_SHIELD = 100;
 export const CRYSTAL_VALUE = 10;
@@ -35,16 +35,17 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '13';
+export const ARENA_MAP_VERSION = '14';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
-const BODY_HEIGHT=2.73;
+export const BODY_HEIGHT=SNOWBALLS[2].y+SNOWBALLS[2].radius;
+export const NAME_HEIGHT=3.70;
 export const INITIAL_RADIUS = 64;
 export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
 export const IDLE_INPUT: PlayerInput = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, shoot: false, sprint: false };
-const BODY_RADIUS = 0.63;
+export const BODY_RADIUS = .74;
 const FIRE_INTERVAL = 0.17;
 
 interface Brain { cooldown: number; targetId: number; rethink: number; strafe: number; stuck: number }
@@ -267,12 +268,13 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     if(length<=.001)return;
     if(axis==='x')add(normal,along,thick,length,lo,hi,k,f);else add(along,normal,length,thick,lo,hi,k,f);
   };
-  const gaps=(axis:'x'|'z',q:number,openings:number[],half:number,y:number,top:number)=>{
+  const gaps=(axis:'x'|'z',q:number,openings:number[],half:number,y:number,top:number,sill=0)=>{
     let prev=0;
     for(const center of [...openings].sort((a,b)=>a-b)){
       const l=center-half,r=center+half;
       face(axis,q,(prev+l)/2,l-prev,.5,y,top,'concrete');
       face(axis,q,center,half*2,.5,y+3.9,top,'metal','accent');
+      if(sill>0)face(axis,q,center,half*2,.5,y,y+sill,'concrete');
       prev=r;
     }
     face(axis,q,(prev+q)/2,q-prev,.5,y,top,'concrete');
@@ -281,10 +283,18 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     const q=buildingSize(n),y=n*STOREY_HEIGHT,top=(n+1)*STOREY_HEIGHT;
     add(.25,q/2,.5,q,y,top,'concrete');
     add(q/2,.25,q-.5,.5,y,top,'concrete');
-    gaps(site.axis,q,[site.start,site.start+site.dir*11.1],2.1,y,top);
+    // One main ground entrance per building, with a second service door
+    // only on exterior-stair sites. Upper stair landing doors remain usable.
+    if(site.interior)gaps(site.axis,q,n===0?[]:[q*.5],2.1,y,top,2.15);
+    else gaps(site.axis,q,n===0?[site.start]:[site.start,site.start+site.dir*11.1],2.1,y,top);
     const other=site.axis==='x'?'z':'x';
-    gaps(other,q,[q*.22,q*.5,q*.78],2,y,top);
-    for(const along of [q*.22,q*.78])if(n>0)face(other,q,along,4,.5,y,y+1,'metal','trim');
+    if(n===0)gaps(other,q,[q*.5],2.6,y,top);
+    else{
+      // The middle balcony door remains; side windows have solid high sills
+      // and cannot act as redundant player entrances.
+      gaps(other,q,[q*.22,q*.5,q*.78],2,y,top);
+      for(const along of [q*.22,q*.78])face(other,q,along,4,.5,y,y+2.15,'concrete');
+    }
     const finish=n===3?'roof':'balcony';
     if(!site.interior)add(q/2,q/2,q,q,top-.35,top,'metal',finish);
     else{
@@ -699,7 +709,7 @@ export class Simulation {
     const shot:Shot={from,to:arcPoint(from,firingDirection,hit.distance),arcRise:ARC_DROP*hit.distance*hit.distance,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
     if(hit.actor){
       const target=hit.actor,hp=target.hp,shield=target.shield;
-      shot.hitHead={x:target.x,y:target.y+2.95,z:target.z};
+      shot.hitHead={x:target.x,y:target.y+NAME_HEIGHT,z:target.z};
       this.damage(target,hit.headshot?HEAD_DAMAGE:BODY_DAMAGE,actor);
       shot.shieldDamage=shield-target.shield;
       shot.damage=shot.shieldDamage+hp-target.hp;
@@ -888,7 +898,7 @@ export class Simulation {
         const distance = Math.hypot(other.x - actor.x, other.z - actor.z);
         // Prefer a visible enemy; bots never know a player through a wall.
         const ray = normalise({ x: other.x - actor.x, y: other.y - actor.y, z: other.z - actor.z });
-        const visible = this.trace({ x: actor.x, y: 1.62 + actor.y, z: actor.z }, ray, actor.id, distance + 1).actor?.id === other.id;
+        const visible = this.trace({ x: actor.x, y: SNOWBALLS[1].y + actor.y, z: actor.z }, ray, actor.id, distance + 1).actor?.id === other.id;
         const score = distance + (visible ? 0 : 24);
         if (score < bestScore) { bestScore = score; brain.targetId = other.id; }
       }
@@ -919,7 +929,7 @@ export class Simulation {
     actor.yaw = Math.atan2(-dx, -dz);
     if (distance < 48 && brain.cooldown <= 0) {
       const aimHead = this.random() < 0.12;
-      const aim = normalise({ x: target.x - actor.x, y: (aimHead ? 2.38 : 1.62) + target.y - actor.y - 1.72, z: target.z - actor.z });
+      const aim = normalise({ x: target.x - actor.x, y: (aimHead ? SNOWBALLS[2].y : SNOWBALLS[1].y) + target.y - actor.y - 1.72, z: target.z - actor.z });
       const visible = this.trace({ x: actor.x, y: 1.72 + actor.y, z: actor.z }, aim, actor.id, distance + 1).actor?.id === target.id;
       brain.cooldown = 1 + this.random() * 0.8;
       if (visible) {

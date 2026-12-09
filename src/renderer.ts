@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
+import { SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
@@ -49,7 +49,7 @@ export class GameRenderer {
   private readonly instancePose = new THREE.Object3D();
   private readonly viewFrustum = new THREE.Frustum();
   private readonly viewMatrix = new THREE.Matrix4();
-  private readonly actorBounds = new THREE.Sphere(new THREE.Vector3(), 2.7);
+  private readonly actorBounds = new THREE.Sphere(new THREE.Vector3(), 3.2);
   private readonly zone: THREE.Mesh;
   private viewportWidth=1;
   private viewportHeight=1;
@@ -153,7 +153,7 @@ export class GameRenderer {
     group.add(new THREE.Mesh(this.snowGeometry, this.snow));
     group.add(new THREE.Mesh(this.accessoryGeometry,this.accessoryMaterial));
     const gun = new THREE.Mesh(this.gunGeometry,this.accessoryMaterial);
-    gun.position.set(.69,1.76,-.54);
+    gun.position.set(.80,1.82,-.54);
     gun.name='gun';
     group.add(gun);
     const shadow = new THREE.Mesh(this.shadowGeometry, this.shadowMaterial);
@@ -349,7 +349,7 @@ export class GameRenderer {
       group.rotation.x = actor.isPlayer ? -kick * 0.08 : 0;
       if(!group.visible)continue;
       // Conservative sphere covers the entire opaque snowman including its gun.
-      this.actorBounds.center.set(actor.x,actor.y+1.4,actor.z);
+      this.actorBounds.center.set(actor.x,actor.y+1.7,actor.z);
       if(!this.viewFrustum.intersectsSphere(this.actorBounds))continue;
       group.updateMatrixWorld(true);
       for(const child of group.children){
@@ -423,7 +423,7 @@ export class GameRenderer {
       this.camera.updateMatrixWorld();
       return;
     }
-    this.anchor.set(player.x, 2.05 + player.y, player.z);
+    this.anchor.set(player.x, 2.32 + player.y, player.z);
     this.desired.copy(this.anchor).addScaledVector(this.direction, -5.8);
     this.desired.x += Math.cos(yaw) * 0.7;
     this.desired.z -= Math.sin(yaw) * 0.7;
@@ -448,10 +448,10 @@ export class GameRenderer {
    * Frustum/distance checks and a cheap XZ bounding test avoid most ray work. */
   projectName(sim:Simulation,actor:Actor):{x:number;y:number}|null{
     const origin=this.camera.position;
-    const dx=actor.x-origin.x,dy=actor.y+2.38-origin.y,dz=actor.z-origin.z;
+    const dx=actor.x-origin.x,dy=actor.y+SNOWBALLS[2].y-origin.y,dz=actor.z-origin.z;
     const distance=Math.hypot(dx,dy,dz);
     if(distance>100||distance<.1)return null;
-    const pos=this.projectHead({x:actor.x,y:actor.y+2.84,z:actor.z});
+    const pos=this.projectHead({x:actor.x,y:actor.y+NAME_HEIGHT,z:actor.z});
     if(!pos)return null;
     const ray={x:dx/distance,y:dy/distance,z:dz/distance};
     const x0=Math.min(origin.x,actor.x),x1=Math.max(origin.x,actor.x),z0=Math.min(origin.z,actor.z),z1=Math.max(origin.z,actor.z);
