@@ -318,7 +318,7 @@ export function roofDetails():THREE.BufferGeometry{
     if(a!==g)a.dispose();g.dispose();
   };
   BUILDING_SITES.forEach((site,i)=>{
-    const q=buildingSize(3),y=4*STOREY_HEIGHT+1.9,pos=buildingPoint(site,q*.35,q*.35);
+    const q=buildingSize(3),y=4*STOREY_HEIGHT+1.9,plant=site.interior?q*.76:q*.35,pos=buildingPoint(site,plant,plant);
     // Rounded vent and curved exhaust terminal, confined to inaccessible
     // decorative equipment on the roof. No additional walkable surface.
     const vent=new THREE.CylinderGeometry(.7,.85,.5,10);vent.translate(pos.x,y+.23,pos.z);append(vent,0x435e74);
