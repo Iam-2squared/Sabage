@@ -22,6 +22,8 @@ test.describe('online player presence',()=>{
     expect(counter.x).toBeLessThanOrEqual(5);expect(counter.y).toBeLessThanOrEqual(5);
     expect(exit.x).toBeGreaterThanOrEqual(counter.x+counter.width);expect(exit.y).toBeCloseTo(counter.y,0);
     expect(exit.x+exit.width).toBeLessThan(radar.x);
+    expect(radar.x+radar.width).toBeLessThan(ranking.x);
+    expect(radar.y).toBeCloseTo(0,0);expect(radar.width).toBeGreaterThan(240);expect(radar.height).toBeLessThanOrEqual(64);
     expect(ranking.x+ranking.width).toBeGreaterThanOrEqual(839);
     await expect(page.locator('.health-panel')).not.toContainText(/HP|SHIELD/);
     await page.locator('#players-toggle').tap();
