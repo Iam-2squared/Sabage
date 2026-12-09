@@ -225,7 +225,7 @@ export class GameRenderer {
     // the thin beams. No snow cap or invisible floor extends their solid bounds.
     if(manufactured.length){
       const pieces=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),manufactured.length);
-      const palette={concrete:0xa1a6aa,metal:0x384852,container:0xa44f35,beam:0xe4aa45,platform:0x657c88};
+      const palette={concrete:0xa1a6aa,metal:0x384852,container:0xa44f35,beam:0xe4aa45,platform:0x657c88,shelter:0xdceef0};
       manufactured.forEach((o,i)=>{
         const bottom=o.bottom??0;
         pose.position.set(o.x,(bottom+o.height)/2,o.z);pose.scale.set(o.width,o.height-bottom,o.depth);pose.updateMatrix();
@@ -245,7 +245,7 @@ export class GameRenderer {
         walls.setMatrixAt(i,pose.matrix);walls.setColorAt(i,new THREE.Color(iceColors[i%4]));
         const alongZ=o.depth>o.width;
         for(let j=0;j<2;j++){
-          const h=4+((i*3+j*5)%8),off=(j-.5)*7;
+          const h=8+((i*3+j*5)%10),off=(j-.5)*7;
           pose.position.set(o.x+(alongZ?0:off),o.height+h/2-.5,o.z+(alongZ?off:0));
           pose.rotation.set(0,i*.73+j,0);pose.scale.set(Math.min(o.width,8)*.53,h,Math.min(o.depth,8)*.58);pose.updateMatrix();
           peaks.setMatrixAt(i*2+j,pose.matrix);peaks.setColorAt(i*2+j,new THREE.Color(j?0xc5edf3:0x91cde3));

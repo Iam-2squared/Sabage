@@ -1,7 +1,7 @@
 import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
 /** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
 export interface Crystal { id: number; x: number; z: number }
 export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
@@ -35,7 +35,8 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '6';
+export const ARENA_MAP_VERSION = '7';
+export const TIER_HEIGHTS=[0,16,28,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
 const BODY_HEIGHT=2.73;
@@ -96,7 +97,7 @@ export function circleTouchesObstacle(x: number, z: number, radius: number, box:
 
 /** Rectangular metal/concrete elements use identical visible and solid bounds. */
 export function isArtificial(o:Obstacle):boolean {
-  return o.kind==='concrete'||o.kind==='metal'||o.kind==='container'||o.kind==='beam'||o.kind==='platform';
+  return o.kind==='concrete'||o.kind==='metal'||o.kind==='container'||o.kind==='beam'||o.kind==='platform'||o.kind==='shelter';
 }
 export function isParkour(o:Obstacle):boolean {return o.kind==='beam'||o.kind==='platform';}
 function part(x:number,z:number,width:number,depth:number,bottom:number,height:number,kind:NonNullable<Obstacle['kind']>):Obstacle{
@@ -164,6 +165,67 @@ export function secondTier():Obstacle[]{
       out.push(tierPart(side*(24-6*i),z0-side*60,PARKOUR_TOP,i,'x'));
   }
   return out;
+}
+
+/** Two independent, climbable extensions of the original second-tier routes.
+ * Each ascent uses 5m jumps / 2m rises, then a long horizontal traverse.
+ * All beams and platforms retain their real, finite collision volumes. */
+export function upperRoute(side:-1|1):Obstacle[]{
+  const z=side===-1?-28:32, highZ=z+side*30;
+  const out:Obstacle[]=[];
+  for(let i=1;i<=6;i++)out.push(tierPart(0,z+side*5*i,16+2*i,i,'z',i===6));
+  for(let i=1;i<=5;i++)out.push(tierPart(side*6*i,highZ,28,i,'x',i===3||i===5));
+  for(let i=1;i<=6;i++)out.push(tierPart(side*(30+5*i),highZ,28+2*i,i,'x',i===6));
+  for(let i=1;i<=5;i++)out.push(tierPart(side*60,highZ-side*6*i,40,i,'z',i===3||i===5));
+  for(let i=1;i<=5;i++)out.push(tierPart(side*(60-6*i),z,40,i,'x',i===5));
+  return out;
+}
+export function upperTiers():Obstacle[]{return [...upperRoute(-1),...upperRoute(1)];}
+
+/** Snow-block shelters with a stepped dome, solid side/rear walls and a real
+ * open doorway. Axis-aligned roof courses and walls are rendered exactly as
+ * their collision boxes. No damage immunity or invisible barriers. */
+export type ShelterSite={x:number;z:number;y:number;facing:0|1|2|3};
+export function shelter(site:ShelterSite):Obstacle[]{
+  const {x,z,y,facing}=site,out:Obstacle[]=[];
+  function block(dx:number,dz:number,w:number,d:number,lo:number,hi:number){
+    const turns=[[dx,dz], [dz,-dx], [-dx,-dz], [-dz,dx]][facing];
+    out.push(part(x+turns[0],z+turns[1],facing%2?d:w,facing%2?w:d,y+lo,y+hi,'shelter'));
+  }
+  if(y>0)block(0,0,7.2,7.2,-.55,0);
+  block(0,-2.8,5.6,.7,0,3.45);
+  for(const sign of [-1,1]){
+    block(sign*2.8,0,.7,5.6,0,3.45);
+    block(sign*2.25,2.8,1.8,.7,0,3.45);
+  }
+  block(0,0,6.6,6.6,3.45,3.95);
+  block(0,0,5.1,5.1,3.95,4.55);
+  block(0,0,3.4,3.4,4.55,5.1);
+  block(0,0,1.7,1.7,5.1,5.5);
+  return out;
+}
+export function upperShelterSites():ShelterSite[]{
+  const out:ShelterSite[]=[];
+  for(const side of [-1,1] as const){
+    const z=side===-1?-28:32,highZ=z+side*30;
+    out.push({x:side*24,z:z+side*7,y:16,facing:side===-1?0:2},
+      {x:side*18,z:highZ-side*7,y:28,facing:side===-1?2:0},
+      {x:side*53,z:highZ-side*18,y:40,facing:side===-1?3:1});
+  }
+  return out;
+}
+export function groundShelterSites(existing:readonly Obstacle[]):ShelterSite[]{
+  const sites:ShelterSite[]=[];
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    // Reserve a clear entrance and a walkable strip around the hut.
+    search:for(const ax of [74,62,50,38,26,14])for(const az of [44,20,8,56,68,32]){
+      const x=sx*ax,z=sz*az;
+      if(existing.some(b=>(b.bottom??0)<6&&Math.abs(b.x-x)<b.width/2+4.5&&Math.abs(b.z-z)<b.depth/2+5.5))continue;
+      if(sites.some(s=>Math.hypot(s.x-x,s.z-z)<12))continue;
+      sites.push({x,z,y:0,facing:0});break search;
+    }
+  }
+  return sites;
 }
 
 export class Simulation {
@@ -259,14 +321,16 @@ export class Simulation {
       // Continuous ice perimeter: overlapping solid segments, taller irregular peaks
       // are rendered above them. The inner face is exactly at the movement boundary.
       for(let side=0;side<4;side++)for(let i=0;i<12;i++){
-        const along=-88+i*16, thickness=8+((i*7+side*3)%5)*1.5;
-        const height=12+((i*11+side*5)%9);
+        const along=-88+i*16, thickness=12+((i*7+side*3)%5)*2;
+        const height=49+((i*11+side*5)%10);
         const across=(ONLINE_HALF_SIZE+thickness/2)*(side%2?1:-1);
         this.obstacles.push(side<2
           ?{x:across,z:along,width:thickness,depth:16.5,height,kind:'ice'}
           :{x:along,z:across,width:16.5,depth:thickness,height,kind:'ice'});
       }
-      this.obstacles.push(...industrialDistricts(),...secondTier());
+      this.obstacles.push(...industrialDistricts(),...secondTier(),...upperTiers());
+      const groundSites=groundShelterSites(this.obstacles);
+      for(const site of [...groundSites,...upperShelterSites()])this.obstacles.push(...shelter(site));
       this.spawnCrystals(32); return;
     }
     this.addActor(0, 26, true);
