@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP} from './simulation';
+import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,industrialDistricts,isParkour,isArtificial,direction} from './simulation';
 describe('continuous online arena',()=>{
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -20,15 +20,18 @@ describe('continuous online arena',()=>{
 });
 
 describe('expanded arena',()=>{
-  it('uses the same 144 cover blocks, 48 ice walls and 28 floating platforms on every online client and server and keeps spawns clear',()=>{
+  it('shares the industrial districts and sparse second tier on every online client and server and keeps spawns clear',()=>{
     const a=new Simulation(1,true),b=new Simulation(2,true);
-    expect(a.obstacles).toHaveLength(220);expect(a.obstacles).toEqual(b.obstacles);
+    expect(a.obstacles).toHaveLength(192+industrialDistricts().length+secondTier().length);expect(a.obstacles).toEqual(b.obstacles);
     expect(a.obstacles.filter(o=>o.kind==='ice')).toHaveLength(48);
     expect(a.obstacles.filter(o=>o.kind==='dense')).toHaveLength(38);
-    expect(Math.max(...a.obstacles.filter(o=>o.kind!=='ice'&&o.kind!=='floating').map(o=>o.height))).toBe(11.5);
-    expect(a.obstacles.filter(o=>o.kind==='floating')).toHaveLength(28);
-    expect(Math.max(...a.obstacles.map(o=>o.height))).toBe(PARKOUR_TOP);
-    expect(ARENA_MAP_VERSION).toBe('5');
+    expect(Math.max(...a.obstacles.filter(o=>o.kind!=='ice'&&!isArtificial(o)).map(o=>o.height))).toBe(11.5);
+    expect(a.obstacles.filter(o=>o.kind==='floating')).toHaveLength(0);
+    expect(a.obstacles.filter(isParkour)).toEqual(secondTier());
+    expect(secondTier()).toHaveLength(59);
+    expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
+    expect(industrialDistricts().filter(o=>o.kind==='container').length).toBeGreaterThanOrEqual(8);
+    expect(ARENA_MAP_VERSION).toBe('6');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<2.73&&circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -93,7 +96,7 @@ it('authoritative online shot reaches 160m with gentle drop, no distance damage 
   expect(hit!.arcRise).toBeGreaterThan(.5);
 });
 
-describe('floating ice parkour',()=>{
+describe('second-tier industrial parkour',()=>{
   it('routes are inside the glacier, suspended, and every jump is reachable with ordinary sprint+jump',()=>{
     const s=new Simulation(12,true),p=s.joinOnline();s.crystals=[];
     for(const side of [-1,1] as const){
@@ -111,6 +114,44 @@ describe('floating ice parkour',()=>{
         expect(p.y).toBeCloseTo(b.height);expect(s.isGrounded(p)).toBe(true);
       }
       expect(p.y).toBeCloseTo(PARKOUR_TOP);
+    }
+  });
+  it('contains genuinely narrow beams, multiple disconnected pads and accessible shooting gaps',()=>{
+    const tier=secondTier();
+    expect(tier.filter(o=>o.kind==='beam').length).toBeGreaterThan(10);
+    expect(tier.filter(o=>o.height===PARKOUR_TOP).length).toBeGreaterThan(45);
+    for(const o of tier){expect(o.bottom).toBeGreaterThan(10);expect(Math.min(o.width,o.depth)).toBeGreaterThan(0);}
+    for(let i=0;i<tier.length;i++)for(let j=i+1;j<tier.length;j++){
+      const a=tier[i],b=tier[j];
+      expect(Math.abs(a.x-b.x)>=(a.width+b.width)/2||Math.abs(a.z-b.z)>=(a.depth+b.depth)/2).toBe(true);
+    }
+    // An actual beam blocks its own cross section, not the neighboring air.
+    const beam=tier.find(o=>o.kind==='beam'&&o.width>o.depth)!;
+    expect(rayObstacle({x:beam.x,y:0,z:beam.z},{x:0,y:1,z:0},beam)).toBeCloseTo(beam.bottom!);
+    expect(rayObstacle({x:beam.x,y:0,z:beam.z+1.5},{x:0,y:1,z:0},beam)).toBe(Infinity);
+  });
+  it('ground and second-tier players can kill one another through open air on the real map',()=>{
+    for(const upward of [true,false]){
+      const s=new Simulation(91,true),a=s.joinOnline(),b=s.joinOnline();s.crystals=[];
+      let found=false,yaw=0,pitch=0;
+      search:for(const pad of secondTier().filter(o=>o.height===PARKOUR_TOP))for(const distance of [20,24,30])for(let k=0;k<16;k++){
+        const theta=k*Math.PI/8,gx=pad.x+Math.cos(theta)*distance,gz=pad.z+Math.sin(theta)*distance;
+        if(Math.max(Math.abs(gx),Math.abs(gz))>80||s.obstacles.some(o=>(o.bottom??0)<3&&circleTouchesObstacle(gx,gz,1.4,o)))continue;
+        Object.assign(a,upward?{x:gx,z:gz,y:0,vy:0}:{x:pad.x,z:pad.z,y:pad.height,vy:0});
+        Object.assign(b,upward?{x:pad.x,z:pad.z,y:pad.height,vy:0}:{x:gx,z:gz,y:0,vy:0});
+        const dx=b.x-a.x,dz=b.z-a.z;
+        yaw=Math.atan2(-dx,-dz);pitch=Math.atan2(b.y-a.y,Math.hypot(dx,dz));
+        if(pitch<-.85||pitch>.95)continue;
+        if(s.traceBullet({x:a.x,y:a.y+1.72,z:a.z},direction(yaw,pitch),a.id).actor===b){found=true;break search;}
+      }
+      expect(found).toBe(true);b.hp=26;
+      // New connections have a 0.5s firing cooldown. Keep both actors
+      // grounded at the selected real-map positions until it expires.
+      for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
+      expect(s.isGrounded(a)).toBe(true);expect(s.isGrounded(b)).toBe(true);
+      s.stepOnline(.01,new Map([[a.id,{...IDLE_INPUT,yaw,pitch,shoot:true,scoped:true}]]));
+      expect(s.shots.find(shot=>shot.shooterId===a.id)?.hitId).toBe(b.id);
+      expect(b.alive).toBe(false);expect(a.kills).toBe(1);
     }
   });
   it('can walk and shoot below a suspended slab; ray and curved shot hit only its actual volume',()=>{

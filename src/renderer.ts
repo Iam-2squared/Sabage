@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Simulation, SNOWBALLS, MAX_CRYSTALS, rayObstacle, type Actor } from './simulation';
+import { Simulation, SNOWBALLS, MAX_CRYSTALS, rayObstacle, isArtificial, type Actor } from './simulation';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -204,7 +204,8 @@ export class GameRenderer {
     // Two instanced draws for the full field, instead of two draws per obstacle.
     const colors = [0x5d8186, 0x708b8b, 0x476d78];
     const ice = sim.obstacles.filter(o=>o.kind==='ice');
-    const cover=sim.obstacles.filter(o=>o.kind!=='ice');
+    const cover=sim.obstacles.filter(o=>o.kind!=='ice'&&!isArtificial(o));
+    const manufactured=sim.obstacles.filter(isArtificial);
     const boxes = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff,map:this.iceTexture}),cover.length);
     const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xe6f3ed,map:this.snowTexture}),cover.length);
     const pose = new THREE.Object3D();
@@ -220,6 +221,19 @@ export class GameRenderer {
     boxes.instanceMatrix.needsUpdate=true;caps.instanceMatrix.needsUpdate=true;
     boxes.computeBoundingSphere();caps.computeBoundingSphere();
     this.scenery.add(boxes,caps);
+    // One extra static instanced draw for every artificial component, including
+    // the thin beams. No snow cap or invisible floor extends their solid bounds.
+    if(manufactured.length){
+      const pieces=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:0xffffff}),manufactured.length);
+      const palette={concrete:0xa1a6aa,metal:0x384852,container:0xa44f35,beam:0xe4aa45,platform:0x657c88};
+      manufactured.forEach((o,i)=>{
+        const bottom=o.bottom??0;
+        pose.position.set(o.x,(bottom+o.height)/2,o.z);pose.scale.set(o.width,o.height-bottom,o.depth);pose.updateMatrix();
+        pieces.setMatrixAt(i,pose.matrix);
+        pieces.setColorAt(i,new THREE.Color(palette[o.kind as keyof typeof palette]));
+      });
+      pieces.instanceMatrix.needsUpdate=true;pieces.computeBoundingSphere();this.scenery.add(pieces);
+    }
     if(ice.length){
       const iceMaterial=new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true,map:this.iceTexture});
       const walls=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),iceMaterial,ice.length);
