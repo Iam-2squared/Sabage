@@ -20,7 +20,7 @@ async function kgs(env:Env,op:string,body:unknown){
 function validMember(m:Member){return typeof m?.id==='string'&&m.id.length>0&&m.id.length<=128&&typeof m.name==='string'&&m.name.length<=120;}
 function sessionCookie(t:string,age:number){return cookieName+'='+t+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;}
 function inputValue(v:unknown,lo:number,hi:number){return typeof v==='number'&&Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):0;}
-export function sanitizeInput(v:any):Input{return{moveX:inputValue(v?.moveX,-1,1),moveZ:inputValue(v?.moveZ,-1,1),yaw:inputValue(v?.yaw,-Math.PI*2,Math.PI*2),pitch:inputValue(v?.pitch,-0.85,0.95),shoot:v?.shoot===true,sprint:v?.sprint===true,jump:v?.jump===true,scoped:v?.scoped===true};}
+export function sanitizeInput(v:any):Input{return{moveX:inputValue(v?.moveX,-1,1),moveZ:inputValue(v?.moveZ,-1,1),yaw:inputValue(v?.yaw,-Math.PI*2,Math.PI*2),pitch:inputValue(v?.pitch,-0.85,0.95),shoot:v?.shoot===true,sprint:v?.sprint===true,jump:v?.jump===true,scoped:v?.scoped===true,skipDeathId:Number.isSafeInteger(v?.skipDeathId)&&v.skipDeathId>0?v.skipDeathId:undefined};}
 export default {async fetch(req:Request,env:Env):Promise<Response>{
   const url=new URL(req.url),p=url.pathname;
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
@@ -94,7 +94,7 @@ export class Arena extends DurableObject<Env>{
   private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size&&this.timer){clearInterval(this.timer);this.timer=null;}}
   private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');if(p.member.name!==r.member.name)this.saveName(r.member);p.member=r.member;p.actor.displayName=r.member.name;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
   private broadcast(p:Peer,shots:unknown[]){
-    try{p.ws.send(JSON.stringify({type:'snapshot',seq:this.seq,self:p.actor.id,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,ranking:this.leaders.map((r,i)=>({rank:i+1,name:r.name,kills:r.kills,self:r.member===p.member.id})),shots}));}catch{this.remove(p);}
+    try{p.ws.send(JSON.stringify({type:'snapshot',seq:this.seq,self:p.actor.id,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,killFeed:this.sim.killFeed,ranking:this.leaders.map((r,i)=>({rank:i+1,name:r.name,kills:r.kills,self:r.member===p.member.id})),shots}));}catch{this.remove(p);}
   }
   private tick(){
     const now=Date.now(),dt=Math.min(0.1,(now-this.lastTick)/1000);this.lastTick=now;if(dt<=0)return;

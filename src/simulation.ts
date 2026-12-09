@@ -3,14 +3,18 @@ import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './a
 export interface Vec3 { x: number; y: number; z: number }
 export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; kind?: 'ice' | 'terrace' | 'dense' | 'floating' }
 export interface Crystal { id: number; x: number; z: number }
+export const KILLCAM_SECONDS = 5;
+export const KILL_FEED_SECONDS = 8;
+export interface KillEvent { id:number; killerId:number; victimId:number; killerName:string; victimName:string; at:number }
+export interface DeathInfo { event:KillEvent; respawnAt:number }
 export interface Actor {
   id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
-  hp: number; shield: number; shotsFired: number; alive: boolean; kills: number;
+  hp: number; shield: number; shotsFired: number; alive: boolean; kills: number; death?:DeathInfo;
 }
 export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3; arcRise?: number }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
-  shoot: boolean; sprint: boolean; jump?: boolean;
+  shoot: boolean; sprint: boolean; jump?: boolean; skipDeathId?:number;
   /** Optional camera centre ray. The muzzle still checks cover independently. */
   aimOrigin?: Vec3; aimDirection?: Vec3;
 }
@@ -345,7 +349,15 @@ export class Simulation {
     if (actor.hp > 0) return;
     actor.alive = false;
     if (source && source.id !== actor.id) source.kills++;
-    if (this.online) return;
+    if (this.online) {
+      if(source && source.id!==actor.id){
+        const event:KillEvent={id:++this.killSerial,killerId:source.id,victimId:actor.id,killerName:source.displayName??'Player '+source.id,victimName:actor.displayName??'Player '+actor.id,at:this.elapsed};
+        actor.death={event,respawnAt:this.elapsed+KILLCAM_SECONDS};
+        this.respawnAt.set(actor.id,actor.death.respawnAt);
+        this.recentKills=[...this.killFeed,event].slice(-5);
+      }
+      return;
+    }
     if (actor.isPlayer) this.result = { won: false, rank: this.aliveCount + 1 };
     else if (this.player.alive && this.aliveCount === 1) this.result = { won: true, rank: 1 };
   }
@@ -433,6 +445,10 @@ export class Simulation {
   private nextOnlineId = 1;
   private onlineCooldown = new Map<number, number>();
   private respawnAt = new Map<number, number>();
+  private killSerial=0;
+  private recentKills:KillEvent[]=[];
+  get killFeed():KillEvent[]{return this.recentKills.filter(e=>this.elapsed-e.at<KILL_FEED_SECONDS);}
+
 
   joinOnline(kills = 0): Actor {
     if (!this.online) throw new Error('Not an online arena');
@@ -464,7 +480,7 @@ export class Simulation {
         if(distance>best){best=distance;actor.x=x;actor.z=z;}
       }
     }
-    actor.y=0;actor.vy=0;actor.hp=100;actor.shield=0;actor.alive=true;
+    actor.y=0;actor.vy=0;actor.hp=100;actor.shield=0;actor.alive=true;delete actor.death;
     this.onlineCooldown.set(actor.id,0.5);
   }
 
@@ -477,8 +493,9 @@ export class Simulation {
     if(this.elapsed>=this.nextCrystalWave){this.spawnCrystals(12);this.nextCrystalWave+=CRYSTAL_INTERVAL;}
     for(const a of this.actors){
       if(!a.alive){
-        if(!this.respawnAt.has(a.id))this.respawnAt.set(a.id,this.elapsed+1.5);
-        if(this.elapsed>=this.respawnAt.get(a.id)!){this.respawnOnline(a);this.respawnAt.delete(a.id);}
+        if(!this.respawnAt.has(a.id))this.respawnAt.set(a.id,this.elapsed+KILLCAM_SECONDS);
+        const skip=!!a.death&&inputs.get(a.id)?.skipDeathId===a.death.event.id;
+        if(skip||this.elapsed>=this.respawnAt.get(a.id)!){this.respawnOnline(a);this.respawnAt.delete(a.id);}
         continue;
       }
       const input=inputs.get(a.id)??IDLE_INPUT;

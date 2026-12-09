@@ -3,7 +3,7 @@ import { Controls } from './controls';
 import { GameRenderer } from './renderer';
 import { BattleAudio } from './audio';
 import { OnlineClient, type RankingEntry } from './online-client';
-import { Simulation } from './simulation';
+import { Simulation, IDLE_INPUT, type Actor, type KillEvent } from './simulation';
 import { Radar } from './radar';
 import { DamageLabels } from './damage-labels';
 import { NameLabels } from './name-labels';
@@ -24,6 +24,46 @@ function boot() {
   let connecting=false;
   let ranking:RankingEntry[]=[];
   let rankingKey='';
+  let feedKey='',observing=false,skipDeathId:number|undefined,followTarget:Actor|undefined,observedDeathId:number|undefined;
+  function renderKillFeed(feed:KillEvent[]){
+    const key=JSON.stringify(feed);if(key===feedKey)return;feedKey=key;
+    const list=element('kill-feed-list');list.replaceChildren();
+    element('kill-feed').hidden=!client||feed.length===0;
+    for(const event of feed.slice(-5).reverse()){
+      const li=document.createElement('li'),killer=document.createElement('span'),arrow=document.createElement('span'),victim=document.createElement('span');
+      killer.className='feed-killer';killer.textContent=event.killerName;killer.title=event.killerName;
+      arrow.className='feed-arrow';arrow.textContent='›';arrow.setAttribute('aria-label','がキル');
+      victim.className='feed-victim';victim.textContent=event.victimName;victim.title=event.victimName;
+      li.append(killer,arrow,victim);list.append(li);
+    }
+  }
+  function resetSpectating(){
+    observing=false;skipDeathId=undefined;followTarget=undefined;observedDeathId=undefined;
+    element('killcam').hidden=true;element<HTMLButtonElement>('killcam-skip').disabled=false;
+    element('battle-screen').classList.remove('spectating');
+  }
+  function updateSpectating(){
+    const self=simulation.player,death=self.death;
+    if(self.alive){
+      if(observing){resetSpectating();controls.setEnabled(true);recoil=damageKick=0;damageLabels.clear();nameLabels.clear();}
+      return;
+    }
+    if(!observing){observing=true;controls.setEnabled(false);damageLabels.clear();nameLabels.clear();}
+    element('battle-screen').classList.add('spectating');
+    if(!death){element('killcam').hidden=true;return;}
+    if(observedDeathId!==death.event.id){observedDeathId=death.event.id;skipDeathId=undefined;followTarget=undefined;element<HTMLButtonElement>('killcam-skip').disabled=false;}
+    const killer=simulation.actors.find(a=>a.id===death.event.killerId);
+    if(killer)followTarget=killer;
+    element('killcam').hidden=false;
+    element('killcam-name').textContent=death.event.killerName;
+    element('killcam-countdown').textContent=skipDeathId===death.event.id?'RESPAWNING…':killer?'復活まで '+Math.max(0,Math.ceil(death.respawnAt-simulation.elapsed))+'秒':'観戦対象が退出 · 復活まで '+Math.max(0,Math.ceil(death.respawnAt-simulation.elapsed))+'秒';
+  }
+  element<HTMLButtonElement>('killcam-skip').addEventListener('click',()=>{
+    if(!client||!observing||!simulation.actors.length||simulation.player.alive||!simulation.player.death)return;
+    skipDeathId=simulation.player.death.event.id;
+    element<HTMLButtonElement>('killcam-skip').disabled=true;
+    client.send({...IDLE_INPUT,scoped:false,skipDeathId});
+  });
   function renderRanking(kills:number){
     const key=JSON.stringify([ranking,kills,client?.member?.name]);if(key===rankingKey)return;rankingKey=key;
     const list=element('ranking-list');list.replaceChildren();
@@ -43,6 +83,7 @@ function boot() {
 
   function setScreen(next: Screen) {
     screen = next;
+    resetSpectating();renderKillFeed([]);
     damageLabels.clear();nameLabels.clear();
     for (const name of ['start', 'battle', 'result']) element(`${name}-screen`).hidden = next !== name;
     controls.setEnabled(next === 'battle');
@@ -115,7 +156,7 @@ function boot() {
     element('fire').dataset.shotsFired = String(player.shotsFired);
     element('scope-mask').hidden = !controls.scoped;
     element('battle-screen').classList.toggle('scoped', controls.scoped);
-    if(client){renderRanking(player.kills);element('respawn-message').hidden=player.alive;}else{
+    if(client){renderRanking(player.kills);element('respawn-message').hidden=player.alive||!!player.death;}else{
     const remaining = Math.ceil(simulation.zoneNextIn);
     element('zone-time').textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
     element('zone-label').textContent = simulation.safeRadius <= 0 ? '安全地帯 消失' : simulation.zoneShrinking ? '安全地帯 縮小中' : '安全地帯 縮小まで';
@@ -192,10 +233,19 @@ function boot() {
       damageKick *= Math.exp(-12 * dt);
       if(simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
       if(client){
-        if(now>=nextSend){nextSend=now+50;client.send({moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped});}
         const snap=client.snapshot;
-        if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=snap.actors.sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;ranking=snap.ranking??[];updateHud(now);}
-        if(simulation.actors.length){damageLabels.add(client.drainHits(),simulation.player.id);radar.update(simulation.player,simulation.actors,controls.yaw);element('scope-mask').hidden=!controls.scoped;element('battle-screen').classList.toggle('scoped',controls.scoped);renderer.render(simulation,viewYaw(),viewPitch(),dt,reducedMotion.matches?0:recoil,controls.scoped);nameLabels.update(simulation.actors,simulation.player.id,controls.scoped,a=>renderer.projectName(simulation,a));damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));simulation.shots=[];}
+        if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
+        if(simulation.actors.length)updateSpectating();
+        if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped});}
+        if(simulation.actors.length){
+          const hits=client.drainHits();
+          if(!observing){damageLabels.add(hits,simulation.player.id);radar.update(simulation.player,simulation.actors,controls.yaw);}
+          element('scope-mask').hidden=observing||!controls.scoped;element('battle-screen').classList.toggle('scoped',!observing&&controls.scoped);
+          const target=observing?followTarget??simulation.player:undefined;
+          renderer.render(simulation,target?.yaw??viewYaw(),target?-0.12:viewPitch(),dt,observing||reducedMotion.matches?0:recoil,!observing&&controls.scoped,target);
+          if(!observing){nameLabels.update(simulation.actors,simulation.player.id,controls.scoped,a=>renderer.projectName(simulation,a));damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));}
+          simulation.shots=[];
+        }
         requestAnimationFrame(frame);return;
       }
       const aim = renderer.getAim();

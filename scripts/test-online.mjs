@@ -65,6 +65,7 @@ try{
   const a=await join(c1),b=await join(c2);
   await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
   assert.notEqual(a.snap.self,b.snap.self);
+  assert.deepEqual(a.snap.killFeed,[]);assert.deepEqual(b.snap.killFeed,[]);
   for(const c of [a,b]){assert.equal(c.snap.actors.find(x=>x.id===a.snap.self).displayName,'Test 1');assert.equal(c.snap.actors.find(x=>x.id===b.snap.self).displayName,'Test 2');}
   assert.deepEqual(a.snap.ranking.map(r=>[r.name,r.kills]),[['Test 1',0],['Test 2',0]]);
   assert.equal(a.snap.ranking.filter(r=>r.self).length,1);
