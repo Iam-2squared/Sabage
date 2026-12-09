@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import * as THREE from 'three';
-import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround,arenaArt,roofDetails} from './scenery-geometry';
+import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround,arenaArt,roofDetails,snowmanAccessories,snowmanGun,buildingDetails} from './scenery-geometry';
 import {Simulation,SNOWBALLS,rayObstacle,shelter} from './simulation';
 
 function area(g:THREE.BufferGeometry){
@@ -65,12 +65,21 @@ describe('visual geometry',()=>{
     expect(hit[0].distance).toBeCloseTo(1);
   });
   it('keeps all world artwork and curved roof details in a small static geometry budget',()=>{
-    for(const g of [arenaArt(),roofDetails()]){
+    for(const g of [arenaArt(),roofDetails(),buildingDetails()]){
       const p=g.getAttribute('position'),c=g.getAttribute('color');
       expect(p.count).toBeGreaterThan(0);expect(p.count/3).toBeLessThan(3500);
       expect(c.count).toBe(p.count);
       for(let i=0;i<p.count;i++)expect(Number.isFinite(p.getX(i)+p.getY(i)+p.getZ(i))).toBe(true);
     }
+  });
+  it('batches the top hat, face, scarf, buttons, wooden arms and held gun into bounded meshes',()=>{
+    const g=snowmanAccessories();g.computeBoundingBox();
+    expect(g.boundingBox!.max.y).toBeGreaterThan(3);
+    expect(g.boundingBox!.min.x).toBeLessThan(-1.1);
+    expect(g.boundingBox!.max.x).toBeGreaterThan(.7);
+    expect(g.getAttribute('position').count/3).toBeLessThan(4000);
+    expect(g.getAttribute('color').count).toBe(g.getAttribute('position').count);
+    const gun=snowmanGun();expect(gun.getAttribute('position').count/3).toBeLessThan(500);
   });
   it('builds one continuous snow body while retaining three original hit spheres',()=>{
     const g=snowmanGeometry();g.computeBoundingBox();
