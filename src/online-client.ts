@@ -22,7 +22,7 @@ export class OnlineClient{
     return res.json();
   }
   async session(){try{const r=await this.request('session');this.member=r.member;}catch{this.member=null;}}
-  async presence():Promise<string[]>{const r=await this.request('presence');if(!Array.isArray(r.names)||r.names.length>20||r.names.some((n:unknown)=>typeof n!=='string'||n.length>120))throw Error('Invalid presence');return r.names;}
+  async presence():Promise<{names:string[];chat:ChatMessage[]}>{const r=await this.request('presence');if(!Array.isArray(r.names)||r.names.length>20||r.names.some((n:unknown)=>typeof n!=='string'||n.length>120))throw Error('Invalid presence');const chat=readChat(r.chat??[]);if(!chat)throw Error('Invalid chat');return {names:r.names,chat};}
   async login(cohortCode:string,attendanceNumber:number,accountPin:string){const r=await this.request('login',{cohortCode,attendanceNumber,accountPin});this.member=r.member;}
   async logout(){this.close();await this.request('logout',{});this.member=null;}
   connect():Promise<void>{

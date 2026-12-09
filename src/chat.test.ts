@@ -12,5 +12,6 @@ describe('arena chat',()=>{
    expect(readChat(Array(CHAT_LIMIT+1).fill(m))).toBeNull();
    expect(readChat([{...m,id:0}])).toBeNull();
    expect(readChat([{...m,text:' '}])).toBeNull();
+   expect(readChat([{...m,text:null}])).toBeNull();
  });
 });

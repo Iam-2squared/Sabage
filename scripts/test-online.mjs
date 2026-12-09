@@ -63,7 +63,7 @@ try{
   const c1=await login(1),c2=await login(2);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,200);
   assert.equal((await dispatch('/api/arena?map=6',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,409);
-  assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:[]});
+  assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:[],chat:[]});
   const a=await join(c1),b=await join(c2);
   await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
   const presence=await dispatch('/api/presence',{headers:{Cookie:c1}});assert.equal(presence.status,200);assert.equal(presence.headers.get('Cache-Control'),'no-store');assert.deepEqual((await presence.json()).names.sort(),['Test 1','Test 2']);
@@ -80,6 +80,8 @@ try{
   a.ws.send(JSON.stringify({type:'chat',text:'こんにちは <b>',name:'forged'}));
   await until(()=>b.chat.length===1&&a.chat.length===1,'chat broadcast');
   assert.equal(b.chat[0].name,'Test 1');assert.equal(b.chat[0].text,'こんにちは <b>');
+  const lobby=await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json();assert.deepEqual(lobby.chat,b.chat);assert.equal(lobby.names.length,2);
+  assert.equal((await dispatch('/api/presence')).status,401);
   a.ws.send(JSON.stringify({type:'chat',text:'spam'}));
   await until(()=>a.errors.includes('rate'),'rate limit');
   b.ws.send(JSON.stringify({type:'chat',text:'a'.repeat(121)}));
@@ -91,6 +93,7 @@ try{
     await until(()=>a.chat.at(-1)?.text==='msg '+i,'ordered chat');
   }
   assert.deepEqual(a.chat.map(m=>m.text),['msg 0','msg 1','msg 2','msg 3']);
+  assert.deepEqual((await (await dispatch('/api/presence',{headers:{Cookie:c2}})).json()).chat,a.chat);
   const self=()=>a.snap.actors.find(x=>x.id===a.snap.self);
   const before=self().shotsFired;
   const fire=()=>a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999,displayName:'forged'}));
@@ -101,7 +104,7 @@ try{
   await until(()=>b.snap.actors.find(x=>x.id===a.snap.self)?.shotsFired>before,'remote shot replication');
   a.ws.send(JSON.stringify(idle));b.ws.close();
   await until(()=>a.snap.actors.length===1,'disconnect count');
-  assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:['Test 1']});
+  assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:['Test 1'],chat:a.chat});
   assert.equal(a.snap.ranking.length,2,'offline users retain ranking');
   a.ws.close();
   const again=await join(c1);await until(()=>again.snap?.actors.length===1,'reconnect');

@@ -10,6 +10,6 @@ export function cleanChat(value:unknown):string|null{
 }
 export function readChat(value:unknown):ChatMessage[]|null{
   if(!Array.isArray(value)||value.length>CHAT_LIMIT)return null;
-  if(value.some(m=>!m||!Number.isSafeInteger(m.id)||m.id<1||typeof m.name!=='string'||m.name.length>120||cleanChat(m.text)!==m.text))return null;
+  if(value.some(m=>!m||!Number.isSafeInteger(m.id)||m.id<1||typeof m.name!=='string'||m.name.length>120||typeof m.text!=='string'||cleanChat(m.text)!==m.text))return null;
   return value.map(m=>({id:m.id,name:m.name,text:m.text}));
 }

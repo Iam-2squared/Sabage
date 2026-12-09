@@ -19,12 +19,18 @@
           <button id="start" class="primary" hidden><span class="launch-text">START</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg></button>
           <p class="match-note">オンライン / 終了時間なし</p>
         </div>
-        <aside id="lobby-presence" hidden aria-label="現在の対戦接続者">
+        <div id="lobby-social" hidden>
+          <aside id="lobby-chat" aria-label="対戦チャット閲覧">
+            <h2>CHAT</h2><p id="lobby-chat-status" role="status">取得中…</p>
+            <ol id="lobby-chat-log" aria-live="polite"></ol>
+          </aside>
+          <aside id="lobby-presence" aria-label="現在の対戦接続者">
           <div class="lobby-presence-heading"><span><i></i> ONLINE PLAYERS</span><strong id="lobby-count">—</strong></div>
           <p id="lobby-status" role="status">取得中…</p>
           <ul id="lobby-names"></ul>
           <div id="lobby-pages" hidden><button id="lobby-prev" type="button" aria-label="前のページ">‹</button><span id="lobby-page"></span><button id="lobby-next" type="button" aria-label="次のページ">›</button></div>
-        </aside>
+          </aside>
+        </div>
       </section>
       <section id="battle-screen" class="screen" hidden aria-label="バトル">
         <div id="look-pad" aria-label="右側の視点操作エリア"></div>
