@@ -47,8 +47,8 @@ async function login(n){
 async function join(cookie){
   const r=await dispatch('/api/arena?map=7',{headers:{Origin:origin,Upgrade:'websocket',Cookie:cookie}});
   assert.equal(r.status,101);
-  const ws=r.webSocket;assert.ok(ws);const c={ws,snap:null};clients.push(c);
-  ws.accept();ws.addEventListener('message',e=>{c.snap=JSON.parse(e.data);});return c;
+  const ws=r.webSocket;assert.ok(ws);const c={ws,snap:null,chat:[],errors:[]};clients.push(c);
+  ws.accept();ws.addEventListener('message',e=>{const packet=JSON.parse(e.data);if(packet.type==='snapshot')c.snap=packet;else if(packet.type==='chat')c.chat=packet.messages;else if(packet.type==='chat-error')c.errors.push(packet.reason);});return c;
 }
 async function until(check,label){
   const start=Date.now();while(Date.now()-start<8000){if(check())return;await delay(25);}
@@ -76,6 +76,21 @@ try{
   assert.equal(a.snap.ranking.find(r=>r.self).name,'Test 1');
   assert.equal(b.snap.ranking.find(r=>r.self).name,'Test 2');
   assert.ok(a.snap.ranking.every(r=>!('member' in r)));
+  // Chat shares the authenticated socket but does not replace movement input.
+  a.ws.send(JSON.stringify({type:'chat',text:'こんにちは <b>',name:'forged'}));
+  await until(()=>b.chat.length===1&&a.chat.length===1,'chat broadcast');
+  assert.equal(b.chat[0].name,'Test 1');assert.equal(b.chat[0].text,'こんにちは <b>');
+  a.ws.send(JSON.stringify({type:'chat',text:'spam'}));
+  await until(()=>a.errors.includes('rate'),'rate limit');
+  b.ws.send(JSON.stringify({type:'chat',text:'a'.repeat(121)}));
+  await until(()=>b.errors.includes('invalid'),'length validation');
+  for(let i=0;i<4;i++){
+    await delay(1250);
+    a.ws.send(JSON.stringify(idle));b.ws.send(JSON.stringify(idle));
+    b.ws.send(JSON.stringify({type:'chat',text:'msg '+i}));
+    await until(()=>a.chat.at(-1)?.text==='msg '+i,'ordered chat');
+  }
+  assert.deepEqual(a.chat.map(m=>m.text),['msg 0','msg 1','msg 2','msg 3']);
   const self=()=>a.snap.actors.find(x=>x.id===a.snap.self);
   const before=self().shotsFired;
   const fire=()=>a.ws.send(JSON.stringify({...idle,shoot:true,hp:999,shield:999,kills:999,x:999,z:999,displayName:'forged'}));

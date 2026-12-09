@@ -9,11 +9,13 @@ test.describe('online player presence',()=>{
     await page.route('**/api/presence',route=>{lobbyRequests++;return route.fulfill({json:{names:['雪 <b>Lobby</b>','Another player']}});});
     const actor=(id:number,name:string,alive=true)=>({id,displayName:name,isPlayer:id===1,x:id*3,y:0,z:0,vy:0,yaw:0,hp:100,shield:0,shotsFired:0,kills:0,alive});
     let seq=0;
+    let sendChat:(messages:any[])=>void=()=>{};
     let send:(actors:ReturnType<typeof actor>[])=>void=()=>{};
     const inputs:any[]=[];
     await page.routeWebSocket('**/api/arena?map=*',ws=>{
       send=actors=>ws.send(JSON.stringify({type:'snapshot',seq:++seq,self:1,actors,crystals:[],shots:[],killFeed:[{id:1,killerId:1,victimId:2,killerName:'Long Player Name 123456',victimName:'Opponent with long name',at:0}],elapsed:seq*.05,ranking:[{rank:1,name:'Offline winner',kills:999,self:false}]}));
-      ws.onMessage(msg=>{inputs.push(JSON.parse(String(msg)));});
+      sendChat=messages=>ws.send(JSON.stringify({type:'chat',messages}));
+      ws.onMessage(msg=>{const input=JSON.parse(String(msg));inputs.push(input);if(input.type==='chat')sendChat([{id:7,name:'Me',text:input.text}]);});
       send([actor(1,'Me'),actor(2,'雪 <b>Test</b>'),actor(3,'Other',false)]);
     });
     await page.goto('/?online');
@@ -53,6 +55,25 @@ test.describe('online player presence',()=>{
       expect(rad.x+rad.width).toBeLessThanOrEqual(feed.x);expect(rank.y+rank.height).toBeLessThanOrEqual(fire.y);
     }
     await expect(page.locator('.health-panel')).not.toContainText(/HP|SHIELD/);
+    await expect(page.locator('#player-label')).toBeHidden();
+    await expect(page.locator('#online-label')).toBeHidden();
+    const hp=(await page.locator('.health-panel').boundingBox())!,composer=(await page.locator('#arena-chat-form').boundingBox())!;
+    expect(hp.x+hp.width).toBeLessThan(composer.x);expect(hp.width).toBeCloseTo(composer.width,0);expect(hp.height).toBeCloseTo(composer.height,0);
+    sendChat(Array.from({length:4},(_,i)=>({id:i+1,name:'雪',text:i===3?'<b>こんにちは</b>':'msg '+i})));
+    await expect(page.locator('#arena-chat-log li')).toHaveCount(4);
+    await expect(page.locator('#arena-chat-log li').last()).toContainText('<b>こんにちは</b>');
+    await expect(page.locator('#arena-chat-log li b')).toHaveCount(4);
+    const log=(await page.locator('#arena-chat-log').boundingBox())!;
+    expect(log.x).toBeGreaterThan(exit.x+exit.width);expect(log.x+log.width).toBeLessThanOrEqual(radar.x);
+    await page.locator('#chat-input').tap();
+    await page.locator('#chat-input').fill('wasd 日本語');
+    await page.locator('#chat-input').press('Space');
+    await page.locator('#chat-input').press('Enter');
+    await expect(page.locator('#arena-chat-log li')).toHaveCount(1);
+    await expect(page.locator('#arena-chat-log')).toContainText('wasd 日本語');
+    await expect(page.locator('#chat-input')).toHaveValue('');
+    expect(inputs.filter(i=>i.type==='chat')).toHaveLength(1);
+    expect(inputs.filter(i=>i.type!=='chat').every(i=>!i.shoot&&!i.jump&&i.moveX===0&&i.moveZ===0)).toBe(true);
     await page.locator('#view-toggle').tap();await expect(page.locator('#view-toggle')).toHaveText('FPS');
     await page.locator('#view-toggle').tap();await expect(page.locator('#view-toggle')).toHaveText('TPS');
     await page.locator('#players-toggle').tap();

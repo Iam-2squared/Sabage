@@ -215,3 +215,38 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 }
 @media(orientation:portrait) and (max-height:550px){#start-screen .start-content{top:38%}#start-screen h1{font-size:49px;margin-bottom:10px}#start-screen #signed-in{margin-bottom:8px}#start-screen #start{min-height:43px;padding:10px 15px}#lobby-presence{bottom:5px;padding:8px}#lobby-names{max-height:58px}}
 @media(orientation:landscape) and (max-height:400px){#start-screen h1{font-size:clamp(48px,9vw,90px);margin-bottom:14px}#lobby-presence{bottom:10px;padding:9px}#lobby-names{max-height:95px}}
+
+/* Online battle chat: compact upper-left cluster and paired bottom HUD. */
+.player-icon{display:none}
+.chat-enabled .presence{gap:5px;align-items:stretch;height:42px;--cluster-width:142px}
+.chat-enabled #players-toggle{width:52px;min-width:52px;flex:0 0 52px;padding:5px;gap:5px;justify-content:center;backdrop-filter:none}
+.chat-enabled #players-toggle .mini-label,.chat-enabled #players-toggle .bot-label{display:none}
+.chat-enabled .player-icon{display:block;width:17px;height:17px;flex:none;color:#c6dfdc}
+.chat-enabled #players-toggle strong{font-size:20px}
+.chat-enabled #leave-online{width:42px;flex:0 0 42px;padding:0;min-width:42px}
+#arena-chat-log{position:absolute;left:calc(100% + 5px);top:0;width:max(48px,calc(50vw - max(4px,env(safe-area-inset-left)) - var(--cluster-width) - clamp(34px,6vw,52px) - 10px));max-width:270px;max-height:32vh;overflow:hidden;margin:0;padding:0;list-style:none;font-size:10px;line-height:1.25;pointer-events:none}
+#arena-chat-log li{padding:3px 5px;margin-bottom:2px;border-radius:3px;background:#102c34b8;overflow-wrap:anywhere;white-space:normal}
+#arena-chat-log b{color:var(--acid);font-weight:700}
+#arena-chat-log span{color:#fff}
+.chat-enabled{--chat-width:min(220px,28vw,calc(50vw - max(26px,env(safe-area-inset-left)) - 124px - 12px));--chat-height:37px;--chat-bottom:max(4px,env(safe-area-inset-bottom))}
+.chat-enabled .health-panel{left:calc(50% - var(--chat-width)/2 - 3px);width:var(--chat-width);bottom:var(--chat-bottom)}
+#arena-chat-form{position:absolute;left:calc(50% + 3px);bottom:var(--chat-bottom);width:var(--chat-width);height:var(--chat-height);display:flex;align-items:center;gap:3px;border:1px solid #e2f6ed75;border-radius:3px;background:#10242bbd;padding:0 4px;pointer-events:auto;z-index:4}
+#chat-send{display:grid;place-items:center;flex:0 0 30px;height:100%;padding:0;background:none;color:#d7e9e7;touch-action:manipulation}
+#chat-send svg{width:19px;height:19px}
+#chat-input{width:100%;min-width:0;height:100%;padding:0 3px;border:0;background:none;color:white;font:16px/1.2 inherit;font-size:16px;outline:none;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+#arena-chat-form:focus-within{border-color:var(--acid)}
+#arena-chat-form.editing{left:50%;transform:translateX(-50%);width:min(340px,86vw);bottom:max(var(--chat-bottom),calc(var(--keyboard-offset,0px) + 6px));z-index:7;background:#10242bf5}
+#chat-status{position:absolute;bottom:calc(100% + 4px);left:0;right:0;background:#10242bf5;color:#ffd0b8;padding:4px;border-radius:3px;font-size:10px;overflow-wrap:anywhere}
+@media(max-height:380px){.chat-enabled{--chat-height:33px}}
+@media(orientation:landscape) and (max-width:680px){
+ .chat-enabled .presence{gap:3px;height:37px;--cluster-width:126px}
+ .chat-enabled #players-toggle{width:46px;min-width:46px;flex-basis:46px}
+ .chat-enabled #leave-online{width:36px;min-width:36px;flex-basis:36px}
+}
+@media(orientation:portrait){
+ .chat-enabled{--chat-width:min(180px,43vw);--chat-bottom:max(156px,env(safe-area-inset-bottom))}
+ .chat-enabled .presence{height:38px;gap:3px;--cluster-width:126px}
+ .chat-enabled #players-toggle{width:46px;min-width:46px;flex-basis:46px}
+ .chat-enabled #leave-online{width:36px;min-width:36px;flex-basis:36px}
+ #arena-chat-log{left:0;top:calc(100% + 4px);width:40vw;max-height:26vh}
+}

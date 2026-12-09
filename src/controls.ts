@@ -186,7 +186,7 @@ export class Controls {
     if (!this.enabled || (event.button !== 0 && event.button !== 2)) return;
     const target = event.target;
     // Keep EXIT and other non-game buttons clickable when the cursor is unlocked.
-    if (target instanceof Element && target.closest('#online-players,button:not(#fire):not(#jump):not(#scope)')) return;
+    if (target instanceof Element && target.closest('#online-players,#arena-chat-form,button:not(#fire):not(#jump):not(#scope)')) return;
     event.preventDefault();
     this.requestMouseLock();
     if (event.button === 0) this.mouseFiring = true;
@@ -305,7 +305,7 @@ export class Controls {
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
-    if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable]'))) return;
     if(event.code==='Space'&&event.target instanceof Element&&event.target.closest('#presence button'))return;
     if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(event.code)) return;
     event.preventDefault();
