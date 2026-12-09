@@ -35,7 +35,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '8';
+export const ARENA_MAP_VERSION = '9';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -279,6 +279,27 @@ export function glacierGround():Obstacle[]{
   for(const x of [35,47])for(const z of [40,49])add(x,z,.7,.7,0,5.4,'metal');
   for(const z of [40,49])add(41,z,12.7,.7,5.4,6,'metal');
   add(41,44.5,5,9.7,5.4,6,'metal');
+  // Larger contiguous terrain features, rather than scattering little cubes.
+  // Broad snow terraces form two climbable ridges beside the central lanes.
+  for(const [x,z] of [[-35,17],[35,-17]]){
+    add(x,z,17,12,0,.75,'terrace');
+    add(x,z,12,9,0,2.25,'terrace');
+    add(x,z,8,6,0,4.0,'terrace');
+    add(x,z,4,3,0,5.5,'terrace');
+  }
+  // Two roofed passages at the north and south approaches, wide enough to
+  // fight inside, with real solid roofs and open entrances at both ends.
+  for(const [x,z] of [[10,-40],[-10,40]]){
+    for(const dx of [-5,5]){
+      add(x+dx,z,.8,14,0,4.2,'concrete');
+      add(x+dx,z-5,1.2,1.2,0,4.2,'metal');
+      add(x+dx,z+5,1.2,1.2,0,4.2,'metal');
+    }
+    add(x,z,10.8,14,4.2,4.8,'metal');
+    add(x,z,9.8,13,4.8,5.05,'terrace');
+    // Climbable end stairs, clear of the tunnel mouth.
+    for(let j=0;j<3;j++)add(x+7+j*2.1,z,2.1,3,0,3.4-j*1.3,'terrace');
+  }
   // Low, irregular cover on outer lanes (keeps navigation and spawning open).
   for(const [x,z,w,d,h] of [[-15,-65,8,4,2.1],[8,-67,4,6,1.5],[-13,66,5,7,2.4],[10,68,7,4,1.3],[-57,23,5,4,2.1],[57,-23,5,4,2.1],[-24,-72,6,3,1.3],[24,72,6,3,1.3]])add(x,z,w,d,0,h,'dense');
   return out;
@@ -297,7 +318,10 @@ export function floatingIslands():Obstacle[]{
   for(const s of FLOATING_ISLANDS){
     out.push(part(s.x,s.z,s.width,s.depth,s.y-2,s.y,'floating'),
       part(s.x,s.z,s.width*.69,s.depth*.72,s.y-5,s.y-2,'floating'),
-      part(s.x,s.z,s.width*.36,s.depth*.40,s.y-8,s.y-5,'floating'));
+      part(s.x+(s.x>=0?1:-1),s.z+1,s.width*.36,s.depth*.40,s.y-8,s.y-5,'floating'),
+      part(s.x+s.width*.43,s.z-s.depth*.12,s.width*.22,s.depth*.58,s.y-3.6,s.y,'floating'),
+      part(s.x-s.width*.35,s.z+s.depth*.31,s.width*.33,s.depth*.29,s.y-4.2,s.y,'floating'),
+      part(s.x-1,s.z-1,s.width*.17,s.depth*.18,s.y-10,s.y-6,'floating'));
   }
   return out;
 }
