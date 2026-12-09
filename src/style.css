@@ -80,13 +80,13 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 #kill-feed-list li{display:grid;grid-template-columns:minmax(0,1fr) 10px minmax(0,1fr);align-items:center;gap:4px;min-height:16px;line-height:1.25}
 #kill-feed-list li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .feed-killer{color:var(--acid);font-weight:700}.feed-arrow{text-align:center;color:#c2d6d1}.feed-victim{color:#ffb6b6}
-#killcam{position:absolute;z-index:5;left:50%;top:48%;transform:translate(-50%,-50%);width:min(86%,340px);text-align:center;pointer-events:none;display:flex;flex-direction:column;gap:12px;align-items:center;filter:drop-shadow(0 2px 6px #102c3480)}
+#killcam{position:absolute;z-index:5;left:50%;bottom:max(44px,calc(env(safe-area-inset-bottom) + 34px));transform:translateX(-50%);width:min(90%,440px);text-align:center;pointer-events:none;display:flex;gap:8px;align-items:center;filter:drop-shadow(0 2px 6px #102c3480)}
 #killcam[hidden]{display:none}
-.killcam-caption{display:grid;gap:5px;width:100%;padding:10px 16px;border:1px solid #d7eddf40;background:#102c34db;border-radius:5px}
+.killcam-caption{display:grid;gap:3px;flex:1;min-width:0;padding:8px 12px;border:1px solid #d7eddf40;background:#102c34db;border-radius:5px}
 .killcam-caption>span{font-size:10px;letter-spacing:3px;color:#ffb6b6;font-weight:800}
-#killcam-name{color:#f5ffef;font-size:20px;overflow-wrap:anywhere}
+#killcam-name{color:#f5ffef;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #killcam-countdown{font-size:11px;color:#cde1dc}
-#killcam-skip{pointer-events:auto;touch-action:manipulation;min-height:44px;min-width:120px;background:var(--acid);color:var(--ink);font-size:12px;letter-spacing:1px;font-weight:800;border-radius:5px;padding:10px 18px}
+#killcam-skip{pointer-events:auto;touch-action:manipulation;min-height:44px;min-width:88px;background:var(--acid);color:var(--ink);font-size:12px;letter-spacing:1px;font-weight:800;border-radius:5px;padding:10px 18px}
 #killcam-skip:disabled{opacity:.6}
 .spectating #look-pad,.spectating #joystick,.spectating .control,.spectating #crosshair,.spectating #enemy-radar,.spectating #hit,.spectating .health-panel,.spectating .look-caption,.spectating #damage-vignette{visibility:hidden;pointer-events:none}
 @media(max-width:780px){#kill-ranking{width:clamp(100px,18vw,150px)}#kill-feed{width:clamp(108px,20vw,158px);padding:6px;font-size:10px}#kill-feed-list li{min-height:14px}#kill-feed-list li:nth-child(n+4){display:none}}
