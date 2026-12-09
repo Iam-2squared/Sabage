@@ -285,7 +285,7 @@ export class GameRenderer {
     return distance;
   }
 
-  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false, follow?:Actor, renderActors:readonly Actor[]=sim.actors, visualElapsed=sim.elapsed): void {
+  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false, follow?:Actor, renderActors:readonly Actor[]=sim.actors, visualElapsed=sim.elapsed, firstPerson=false): void {
     if (sim !== this.previousSimulation) {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
@@ -295,7 +295,7 @@ export class GameRenderer {
       this.lastShots = null;
       for (const tracer of this.tracers) { tracer.life = 0; tracer.line.visible = false; }
     }
-    this.updateCamera(sim,yaw,pitch,scoped,follow??renderActors[0]);
+    this.updateCamera(sim,yaw,pitch,scoped,follow??renderActors[0],firstPerson);
     this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse);
     this.viewFrustum.setFromProjectionMatrix(this.viewMatrix);
     for(const materials of this.actorBatches.values())for(const batch of materials.values())batch.count=0;
@@ -304,7 +304,7 @@ export class GameRenderer {
     for (const actor of renderActors) {
       let group = this.actors.get(actor.id);
       if (!group) { group = this.createActor(actor.isPlayer); this.actors.set(actor.id, group); }
-      group.visible = actor.alive && !(actor.isPlayer && scoped);
+      group.visible = actor.alive && !(actor.isPlayer && (scoped||firstPerson));
       group.position.set(actor.x, actor.y, actor.z);
       const shadow = group.getObjectByName('ground-shadow');
       if (shadow) shadow.position.y = sim.supportHeight(actor) + 0.025 - actor.y;
@@ -375,12 +375,13 @@ export class GameRenderer {
   }
 
   /** Camera-only update so aiming never needs a second WebGL draw. */
-  updateCamera(sim: Simulation, yaw: number, pitch: number, scoped = false, follow?:Actor): void {
+  updateCamera(sim: Simulation, yaw: number, pitch: number, scoped = false, follow?:Actor, firstPerson=false): void {
     const player = follow ?? sim.player;
     this.direction.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const fov = scoped ? 30 : 66;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
-    if (scoped) {
+    if (scoped||firstPerson) {
+      // Match the authoritative firing origin, including during jump/prediction.
       this.camera.position.set(player.x, 1.72 + player.y, player.z);
       this.target.copy(this.camera.position).add(this.direction);
       this.camera.lookAt(this.target);

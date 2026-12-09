@@ -224,6 +224,32 @@ test.describe('mobile landscape', () => {
     await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.renderer.camera.fov)).toBe(66);
   });
 
+  test('switches actual first/third person camera without changing zoom or firing',async({page})=>{
+    await start(page,true);await isolateControls(page);
+    await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;s.bot=()=>{};s.player.displayName='Me';c.yaw=0;c.pitch=0;});
+    const toggle=page.locator('#view-toggle');
+    const cameraState=()=>page.evaluate(()=>{const {simulation:s,renderer:r}=(window as any).__SABAGE__;const a=s.player,p=r.camera.position;return {distance:Math.hypot(p.x-a.x,p.z-a.z),height:p.y-a.y,fov:r.camera.fov,visible:r.actors.get(a.id)?.visible,shots:a.shotsFired};});
+    await expect(toggle).toHaveText('TPS');
+    await expect.poll(async()=> (await cameraState()).distance).toBeGreaterThan(5);
+    await toggle.tap();
+    await expect(toggle).toHaveText('FPS');
+    await expect.poll(async()=> (await cameraState()).distance).toBeLessThan(.001);
+    expect((await cameraState()).height).toBeCloseTo(1.72);
+    expect((await cameraState()).fov).toBe(66);
+    expect((await cameraState()).visible).toBe(false);
+    await expect(page.locator('#player-names .own-name')).toHaveCount(0);
+    await page.locator('#scope').tap();
+    await expect.poll(async()=> (await cameraState()).fov).toBe(30);
+    await page.locator('#scope').tap();
+    await expect.poll(async()=> (await cameraState()).fov).toBe(66);
+    expect((await cameraState()).distance).toBeLessThan(.001);
+    await toggle.tap();
+    await expect(toggle).toHaveText('TPS');
+    await expect.poll(async()=> (await cameraState()).distance).toBeGreaterThan(5);
+    expect((await cameraState()).visible).toBe(true);
+    expect((await cameraState()).shots).toBe(0);
+  });
+
   test('holding FIRE and dragging outside aims without stopping fire',async({page,context})=>{
     await start(page,true);await isolateControls(page);
     const cdp=await context.newCDPSession(page),fire=await center(page,'#fire');
