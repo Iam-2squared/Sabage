@@ -1,7 +1,7 @@
 import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
 /** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; kind?: 'ice' | 'terrace' | 'dense' | 'floating' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' }
 export interface Crystal { id: number; x: number; z: number }
 export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
@@ -35,9 +35,9 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '5';
-export const PARKOUR_STEPS=14;
-export const PARKOUR_TOP=42.3;
+export const ARENA_MAP_VERSION = '6';
+export const PARKOUR_STEPS=12;
+export const PARKOUR_TOP=16;
 const BODY_HEIGHT=2.73;
 export const INITIAL_RADIUS = 64;
 export const ZONE_DELAY = 18;
@@ -94,15 +94,76 @@ export function circleTouchesObstacle(x: number, z: number, radius: number, box:
   return (x - nearestX) ** 2 + (z - nearestZ) ** 2 < radius ** 2;
 }
 
-/** Two ascending routes start on the existing fortress summits and turn inward.
- * height is the walkable top; bottom is the actual underside, not ground. */
+/** Rectangular metal/concrete elements use identical visible and solid bounds. */
+export function isArtificial(o:Obstacle):boolean {
+  return o.kind==='concrete'||o.kind==='metal'||o.kind==='container'||o.kind==='beam'||o.kind==='platform';
+}
+export function isParkour(o:Obstacle):boolean {return o.kind==='beam'||o.kind==='platform';}
+function part(x:number,z:number,width:number,depth:number,bottom:number,height:number,kind:NonNullable<Obstacle['kind']>):Obstacle{
+  return {x,z,width,depth,bottom,height,kind};
+}
+/** Four distinct industrial clusters: open warehouses and raised steel gantries.
+ * Doorways and windows are actual gaps, never invisible collision planes. */
+export function industrialDistricts():Obstacle[]{
+  const out:Obstacle[]=[];
+  for(const [x,z] of [[-65,-55],[65,55],[-65,55],[65,-55]]){
+    const shed=x*z>0;
+    if(shed){
+      // Rear wall, side walls and a front opening under a lintel.
+      out.push(part(x,z-5,12,.55,0,4.5,'concrete'),
+        part(x-6,z,.55,9.4,0,4.5,'concrete'),
+        part(x+6,z,.55,9.4,0,4.5,'concrete'),
+        part(x-4,z+5,4,.55,0,4.5,'concrete'),
+        part(x+4,z+5,4,.55,0,4.5,'concrete'),
+        part(x,z+5,4,.55,3.5,4.5,'metal'),
+        // Partial roof, leaving the front half open.
+        part(x,z-2.5,12.55,5.55,4.5,4.85,'metal'));
+    }else{
+      // Walk-through gantry: four posts and four overhead cross members.
+      for(const dx of [-5,5])for(const dz of [-4,4])
+        out.push(part(x+dx,z+dz,.65,.65,0,5.3,'metal'));
+      for(const dz of [-4,4])out.push(part(x,z+dz,10.65,.65,5.3,5.8,'metal'));
+      for(const dx of [-5,5])out.push(part(x+dx,z,.65,7.35,5.3,5.8,'metal'));
+      out.push(part(x,z,2.4,5.5,0,2.6,'container'));
+    }
+    // Freight containers and waist-high manufactured barriers, with open lanes.
+    out.push(part(x-9,z+9,3,6,0,2.7,'container'),
+      part(x+9,z-9,3,6,0,2.7,'container'),
+      part(x,z+11,5,.65,0,1.15,'concrete'));
+  }
+  return out;
+}
+/** A sparse 16m second tier, not a continuous floor. Thin square-section
+ * steel beams, rectangular plates, and junction pads are separate solid volumes. */
+function tierPart(x:number,z:number,h:number,i:number,axis:'x'|'z',junction=false):Obstacle{
+  const beam=!junction&&i%3===1;
+  const size= junction?4.8:i%3===2?3.4:4.2;
+  return part(x,z,beam?(axis==='x'?4.8:.9):size,
+    beam?(axis==='z'?4.8:.9):(junction?4.8:i%3===2?2.5:size),
+    h-(beam ? .42 : .55),h,beam?'beam':'platform');
+}
+/** Both existing fortress summits are entrances; the first two steps rise,
+ * then the route stays on the same second-tier elevation. */
 export function parkourRoute(side:-1|1):Obstacle[]{
-  const x0=side*72,z0=side===-1?-28:32;
+  const z=side===-1?-28:32;
   return Array.from({length:PARKOUR_STEPS},(_,k)=>{
-    const i=k+1, x=x0-side*6*Math.min(10,i),z=z0-side*6*Math.max(0,i-10);
-    const height=Number((11.5+2.2*i).toFixed(1)),size=i===PARKOUR_STEPS?6.4:4.8;
-    return{x,z,width:size,depth:size,height,bottom:height-1.05,kind:'floating' as const};
+    const i=k+1;
+    return tierPart(side*(72-6*i),z,Math.min(PARKOUR_TOP,11.5+2*i),i,'x',i===8||i===12);
   });
+}
+/** Center cross-link and two side loops. All nodes remain separated by
+ * real gaps, with multiple routes and uninterrupted ground access below. */
+export function secondTier():Obstacle[]{
+  const out=[...parkourRoute(-1),...parkourRoute(1)];
+  for(let i=1;i<10;i++)out.push(tierPart(0,-28+6*i,PARKOUR_TOP,i,'z'));
+  for(const side of [-1,1] as const){
+    const z0=side===-1?-28:32;
+    for(let i=1;i<=10;i++)
+      out.push(tierPart(side*24,z0-side*6*i,PARKOUR_TOP,i,'z',i===10));
+    for(let i=1;i<4;i++)
+      out.push(tierPart(side*(24-6*i),z0-side*60,PARKOUR_TOP,i,'x'));
+  }
+  return out;
 }
 
 export class Simulation {
@@ -205,7 +266,7 @@ export class Simulation {
           ?{x:across,z:along,width:thickness,depth:16.5,height,kind:'ice'}
           :{x:along,z:across,width:16.5,depth:thickness,height,kind:'ice'});
       }
-      this.obstacles.push(...parkourRoute(-1),...parkourRoute(1));
+      this.obstacles.push(...industrialDistricts(),...secondTier());
       this.spawnCrystals(32); return;
     }
     this.addActor(0, 26, true);
