@@ -263,7 +263,7 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
       const left=door-halfDoor+d/2,right=d/2-door-halfDoor;
       if(left>.01)add(side*w/2,-d/2+left/2,.5,left,y,top,'concrete');
       if(right>.01)add(side*w/2,door+halfDoor+right/2,.5,right,y,top,'concrete');
-      add(side*w/2,door,.5,halfDoor*2,y+3.35,top,'metal','trim');
+      add(side*w/2,door,.5,halfDoor*2,y+3.9,top,'metal','trim');
     }
     // Broad front/back openings: ground entrances, real upper-floor windows.
     // Side posts and a continuous contrasting lintel give a clear facade rhythm.
