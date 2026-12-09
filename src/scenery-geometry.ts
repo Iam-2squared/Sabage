@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SNOWBALLS, type Obstacle } from './simulation';
+import { SNOWBALLS, BUILDING_SITES, buildingPoint, buildingSize, STOREY_HEIGHT, LIGHTHOUSE, type Obstacle } from './simulation';
 
 type Rect=[number,number,number,number];
 const EPS=1e-7;
@@ -41,8 +41,10 @@ export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:numbe
           else if(axis===1)uv.push(p[0]/8,p[2]/8);
           else uv.push(p[axis===0?2:0]/(style==='industrial'?5:10),p[1]/(style==='industrial'?3:8));
           const b=boxes[i],depth=Math.max(0,Math.min(1,(p[1]-(b.bottom??0))/Math.max(.01,b.height-(b.bottom??0))));
-          const shade=style==='legacy'?1:axis===1?(sign>0?1.12:.52):style==='ice'?.72+depth*.27:style==='industrial'?.78+depth*.18:.92;
-          colors.push(c.r*shade,c.g*shade,c.b*shade);
+          const shade=style==='legacy'?1:axis===1?(sign>0?1.13:.58):style==='ice'?.70+depth*.30:style==='industrial'?.82+depth*.16:.92;
+          // Stronger material separation without the same tiling across the whole world.
+          const tint=style==='ice'&&axis!==1?.90+.10*Math.cos(p[1]*.32+p[0]*.13+p[2]*.17):1;
+          colors.push(c.r*shade*tint,c.g*shade,c.b*shade);
         }
       }
     }
@@ -144,7 +146,7 @@ export function shelterRoofGeometry():THREE.LatheGeometry{
  * the inaccessible ice mass. Irregular bands replace stretched box faces. */
 export function glacierCliffs(ice:readonly Obstacle[]):THREE.BufferGeometry{
   const p:number[]=[],uv:number[]=[],col:number[]=[];
-  const palette=[new THREE.Color(0x406e91),new THREE.Color(0x679bbd),new THREE.Color(0x9cc9e1),new THREE.Color(0xe0eef5)];
+  const palette=[new THREE.Color(0x416f98),new THREE.Color(0x609ec5),new THREE.Color(0x93c9df),new THREE.Color(0xe4f0f7)];
   const bands=[0,5,12,22,34,48,65,82,105,130,155,180,205,240];
   const N=48;
   for(let side=0;side<4;side++){
@@ -158,7 +160,7 @@ export function glacierCliffs(ice:readonly Obstacle[]):THREE.BufferGeometry{
       const rough=Math.sin(i*1.77+j*.67+side)*.5+Math.cos(i*.49-j*1.23)*.5;
       // No protrusion into playable space; exact wall through the 5m base,
       // continuous corners, increasingly pronounced relief higher up.
-      const inset=i===0||i===N||h<=5?0:Math.min(10,(h-5)*.18)*(.50+.48*rough);
+      const inset=i===0||i===N||h<=5?0:Math.min(23,(h-5)*.38)*(.48+.46*rough);
       const a=(side%2?1:-1)*(86+inset);
       const xyz=side<2?[a,h,t]:[t,h,a];
       const c=palette[Math.min(3,Math.floor((h+12)/63))].clone();
@@ -194,4 +196,116 @@ export function snowGround():THREE.PlaneGeometry{
     c.push(colour.r,colour.g,colour.b);
   }
   g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;
+}
+
+/** Flat, opaque surface artwork: roadway, lane markings, facility apron and
+ * architectural trim. All detail is kept in one mesh and out of player hulls. */
+export function arenaArt():THREE.BufferGeometry{
+  const positions:number[]=[],colors:number[]=[];
+  const tri=(a:number[],b:number[],c:number[],color:number)=>{
+    const tint=new THREE.Color(color);
+    positions.push(...a,...b,...c);for(let i=0;i<3;i++)colors.push(tint.r,tint.g,tint.b);
+  };
+  const quad=(a:number[],b:number[],c:number[],d:number[],color:number)=>{tri(a,b,c,color);tri(a,c,d,color);};
+  const rect=(x:number,z:number,w:number,d:number,color:number,y=.016)=>{
+    quad([x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],color);
+  };
+  const ribbon=(path:number[][],width:number,color:number,y:number)=>{
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],[u,v]=path[i],len=Math.hypot(u-x,v-z),dx=-(v-z)/len*width/2,dz=(u-x)/len*width/2;
+      quad([x-dx,y,z-dz],[x+dx,y,z+dz],[u+dx,y,v+dz],[u-dx,y,v-dz],color);
+    }
+  };
+  // A connected network of packed-snow service roads, not scattered props.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    const road=[[sx*60,sz*53],[sx*47,sz*38],[sx*28,sz*21],[sx*15,sz*12]];
+    ribbon(road,7.6,0xa5b9c6,.013);
+    ribbon(road,6.4,0x839eaf,.014);
+    for(let i=1;i<road.length;i++){
+      const [x,z]=road[i-1],[u,v]=road[i],len=Math.hypot(u-x,v-z);
+      for(let j=2;j<len-1;j+=5){
+        const t=j/len,dx=(u-x)/len,dz=(v-z)/len,px=x+(u-x)*t,pz=z+(v-z)*t;
+        quad([px-dz*.12,.018,pz+dx*.12],[px+dz*.12,.018,pz-dx*.12],[px+dx*2+dz*.12,.018,pz+dz*2-dx*.12],[px+dx*2-dz*.12,.018,pz+dz*2+dx*.12],0xc9dce3);
+      }
+    }
+  }
+  // Broad central landing plaza, exposed snow border and directional markings.
+  rect(0,10,26,12,0xa9bdc9,.013);rect(0,10,23,9,0x8ea8b9,.014);
+  for(const x of [-10,10])for(let i=0;i<5;i++)rect(x,6+i*2,.25,1.05,0xe3eef3,.018);
+  // Two real route entrances are highlighted with painted threshold strips.
+  for(const x of [-72,72])for(let i=0;i<5;i++)rect(x+(i-2)*.8,x<0?-28:32,.45,3.2,0xd0b36f,.019);
+  // Varied architectural panel bands and distinct accent colours, painted on
+  // actual outer wall faces. No fake doors or panels across playable gaps.
+  const accent=[0x3aa6bc,0x78a6bd,0xc49755,0x7d94c8];
+  BUILDING_SITES.forEach((site,index)=>{
+    const sx=Math.sign(site.x),sz=Math.sign(site.z);
+    for(let n=0;n<4;n++){
+      const q=buildingSize(n),y=n*STOREY_HEIGHT,top=(n+1)*STOREY_HEIGHT;
+      // narrow colored fascia lies on slab edge, below the walking surface.
+      for(const axis of ['x','z'] as const){
+        const point=(a:number,h:number)=>{
+          const p=axis==='x'?buildingPoint(site,q+.006,a):buildingPoint(site,a,q+.006);
+          return [p.x,h,p.z];
+        };
+        quad(point(.8,top-.30),point(q-.8,top-.30),point(q-.8,top-.10),point(.8,top-.10),accent[index]);
+      }
+      // Painted wall bands on the two small uninterrupted near-corner piers.
+      for(const axis of ['x','z'] as const){
+        const point=(a:number,h:number)=>{
+          const p=axis==='x'?buildingPoint(site,q+.256,a):buildingPoint(site,a,q+.256);
+          return [p.x,h,p.z];
+        };
+        quad(point(.4,y+.22),point(2.1,y+.22),point(2.1,y+3.65),point(.4,y+3.65),0x405e75);
+        // diagonal accent blade, set into the facade rather than a box.
+        quad(point(.5,y+.45),point(1.0,y+.45),point(2.0,y+3.4),point(1.5,y+3.4),accent[index]);
+      }
+    }
+    // Ground approach apron; striped loading thresholds are visible from sky.
+    const p=buildingPoint(site,37,16);
+    rect(p.x,p.z,5,11,0x9aafbc,.014);
+    for(let i=0;i<5;i++)rect(p.x,p.z+(i-2)*1.6,4,.35,accent[index],.018);
+  });
+  // Lighthouse circular helipad-like snow clearing, ring has no collision.
+  const l=LIGHTHOUSE;
+  for(let i=0;i<40;i++){
+    const a=i*Math.PI/20,b=(i+1)*Math.PI/20;
+    const p=(t:number,r:number)=>[l.x+Math.cos(t)*r,.019,l.z+Math.sin(t)*r];
+    quad(p(a,7.1),p(a,7.45),p(b,7.45),p(b,7.1),i%4===0?0xd3b46d:0x8ca6b5);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+
+/** One batch of non-interactive surface signs, applied only to the solid
+ * facade piers. Canvas atlas generated once; no downloads. */
+export function facilitySigns():{geometry:THREE.BufferGeometry,texture:THREE.CanvasTexture}{
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
+  const ctx=canvas.getContext('2d')!;
+  const names=['AURORA','CRYO LAB','FORGE','RELAY'];
+  const accent=['#56c6d2','#93c0d9','#e3b670','#a6b8ec'];
+  for(let i=0;i<4;i++){
+    const x=(i%2)*256,y=Math.floor(i/2)*256;
+    ctx.fillStyle='#243c50';ctx.fillRect(x,y,256,256);
+    ctx.fillStyle=accent[i];ctx.fillRect(x+8,y+8,240,8);ctx.fillRect(x+8,y+240,240,8);
+    ctx.font='bold 105px sans-serif';ctx.fillStyle='#e9f4f7';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('0'+(i+1),x+128,y+96);
+    ctx.font='bold 30px sans-serif';ctx.fillText(names[i],x+128,y+178);
+    ctx.font='16px sans-serif';ctx.fillStyle=accent[i];ctx.fillText('GLACIER OPERATIONS',x+128,y+215);
+  }
+  const pos:number[]=[],uv:number[]=[];
+  BUILDING_SITES.forEach((site,i)=>{
+    const a=site.axis==='x'?'z':'x',q=32;
+    const point=(along:number,y:number)=>{
+      const p=a==='x'?buildingPoint(site,q+.257,along):buildingPoint(site,along,q+.257);return [p.x,y,p.z];
+    };
+    const coords=[point(.55,1.15),point(2.05,1.15),point(2.05,2.65),point(.55,2.65)];
+    const u=(i%2)*.5,v=1-Math.floor(i/2)*.5;
+    const tex=[[u+.008,v-.492],[u+.492,v-.492],[u+.492,v-.008],[u+.008,v-.008]];
+    // orient type correctly on the two opposing faces.
+    const flip=a==='x'?site.x>0:site.z<0;
+    for(const k of [0,1,2,0,2,3]){pos.push(...coords[k]);uv.push(...tex[flip?[1,0,3,2][k]:k]);}
+  });
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.computeVertexNormals();
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=2;
+  return {geometry,texture};
 }
