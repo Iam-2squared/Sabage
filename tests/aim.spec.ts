@@ -60,7 +60,7 @@ test.describe('renderer gameplay integration', () => {
 
   test('centre-camera head aim and touch fire kill a snowman in two shots and win', async ({ page, context }) => {
     await startFixture(page);
-    expect(await aimAtSnowball(page, 2.38)).toEqual({ hitId: 1, headshot: true });
+    expect(await aimAtSnowball(page, 2.60)).toEqual({ hitId: 1, headshot: true });
     const cdp = await context.newCDPSession(page);
     await press(cdp, page, '#fire');
     await expect(page.locator('#result-screen')).toBeVisible();
@@ -76,7 +76,7 @@ test.describe('renderer gameplay integration', () => {
 
   test('centre-camera body aim takes four actual touch-fired shots', async ({ page, context }) => {
     await startFixture(page);
-    expect(await aimAtSnowball(page, 1.62)).toEqual({ hitId: 1, headshot: false });
+    expect(await aimAtSnowball(page, 1.83)).toEqual({ hitId: 1, headshot: false });
     const cdp = await context.newCDPSession(page);
     await press(cdp, page, '#fire');
     await expect(page.locator('#result-screen')).toBeVisible();
@@ -94,7 +94,7 @@ test.describe('renderer gameplay integration', () => {
       const sim = (window as any).__SABAGE__.simulation;
       sim.obstacles = [{ x: 0, z: -1.6, width: 4, depth: 0.6, height: 1.9 }];
     });
-    expect(await aimAtSnowball(page, 2.38)).toEqual({ hitId: 1, headshot: true });
+    expect(await aimAtSnowball(page, 2.60)).toEqual({ hitId: 1, headshot: true });
     const cdp = await context.newCDPSession(page);
     await press(cdp, page, '#fire');
     await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.simulation.player.shotsFired)).toBeGreaterThan(3);

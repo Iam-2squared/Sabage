@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint} from './simulation';
+import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
 describe('continuous online arena',()=>{
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -36,8 +36,8 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('13');
-    for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<2.73&&circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
+    expect(ARENA_MAP_VERSION).toBe('14');
+    for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
   });
@@ -102,6 +102,20 @@ describe('four corner forts and lighthouse',()=>{
       expect(parts.some(p=>p.finish==='balcony')).toBe(true);
     }
   });
+  it('has one main entry and at most one service entry at ground level',()=>{
+    for(const b of BUILDING_SITES){
+      const walls=largeBuilding(b),q=buildingSize(0),other=b.axis==='x'?'z':'x';
+      const ray=(axis:'x'|'z',along:number)=>{
+        const p=axis===b.axis?stairPoint(b,q+2,along):stairPoint(b,along,q+2);
+        const dir=axis==='x'?{x:Math.sign(b.x),y:0,z:0}:{x:0,y:0,z:Math.sign(b.z)};
+        return Math.min(...walls.map(o=>rayObstacle({...p,y:1.5},dir,o)));
+      };
+      expect(ray(other,q*.5)).toBeGreaterThan(2.3);
+      expect(ray(other,q*.22)).toBeCloseTo(1.75);
+      expect(ray(other,q*.78)).toBeCloseTo(1.75);
+      if(b.interior)expect(ray(b.axis,b.start)).toBeCloseTo(1.75);
+    }
+  });
   it('walks all sixteen flights from ground to each roof in the real map',()=>{
     const s=new Simulation(7,true),p=s.joinOnline();s.crystals=[];
     expect(BUILDING_SITES.filter(b=>b.interior)).toHaveLength(2);
@@ -157,7 +171,7 @@ describe('ice perimeter and stacked fortresses',()=>{
     for(const [x,z,dx,dz] of [[84,0,50,0],[-84,0,-50,0],[0,84,0,50],[0,-84,0,-50],[84,84,50,50]]){
       p.x=x;p.z=z;p.y=30;p.vy=5;
       s.move(p,dx,dz,true);
-      expect(Math.max(Math.abs(p.x),Math.abs(p.z))).toBeLessThanOrEqual(ONLINE_HALF_SIZE-.63+1e-8);
+      expect(Math.max(Math.abs(p.x),Math.abs(p.z))).toBeLessThanOrEqual(ONLINE_HALF_SIZE-BODY_RADIUS+1e-8);
       expect(p.y).toBe(30);
     }
   });
@@ -180,7 +194,7 @@ it('online hits carry authoritative shield and HP damage and head position',()=>
   s.obstacles=[];s.crystals=[];a.x=0;a.z=0;b.x=0;b.z=-5;b.shield=10;
   let hit;
   for(let i=0;i<8&&!hit;i++){s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));hit=s.shots.find(s=>s.hitId===b.id);}
-  expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:10,hitHead:{x:0,y:2.95,z:-5}});
+  expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:10,hitHead:{x:0,y:NAME_HEIGHT,z:-5}});
   expect(b.hp).toBe(84);expect(b.shield).toBe(0);
 });
 
@@ -320,7 +334,7 @@ describe('second-tier industrial parkour',()=>{
     for(let i=0;i<100;i++)s.stepOnline(.05,new Map());
     expect(p.y).toBe(0);expect(p.hp).toBe(73);expect(p.shield).toBe(40);
     p.y=50;p.x=84;p.z=84;s.move(p,50,50,true);
-    expect(Math.max(p.x,p.z)).toBeLessThanOrEqual(ONLINE_HALF_SIZE-.63+1e-8);
+    expect(Math.max(p.x,p.z)).toBeLessThanOrEqual(ONLINE_HALF_SIZE-BODY_RADIUS+1e-8);
   });
 });
 
@@ -364,9 +378,9 @@ describe('online collision broad phase',()=>{
     const s=new Simulation(12,true),p=s.joinOnline();
     let candidates=0,queries=0;
     for(let x=-88;x<=88;x+=2)for(let z=-88;z<=88;z+=2){
-      const all=s.obstacles.filter(o=>circleTouchesObstacle(x,z,.63,o));
+      const all=s.obstacles.filter(o=>circleTouchesObstacle(x,z,BODY_RADIUS,o));
       const nearby=s.nearbyObstacles(x,z);
-      expect(nearby.filter(o=>circleTouchesObstacle(x,z,.63,o))).toEqual(all);
+      expect(nearby.filter(o=>circleTouchesObstacle(x,z,BODY_RADIUS,o))).toEqual(all);
       p.x=x;p.z=z;
       for(const y of [0,16,40,100,260]){
         p.y=y;

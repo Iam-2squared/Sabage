@@ -28,13 +28,20 @@ describe('snowball and cover intersections', () => {
   it('hits the bottom, middle and head as separate spheres', () => {
     const sim = duel();
     expect(sim.trace({ x: 0, y: 0.65, z: 0 }, direction(0), 0).actor?.id).toBe(1);
-    expect(sim.trace({ x: 0, y: 1.62, z: 0 }, direction(0), 0).headshot).toBe(false);
-    expect(sim.trace({ x: 0, y: 2.38, z: 0 }, direction(0), 0).headshot).toBe(true);
+    expect(sim.trace({ x: 0, y: 1.83, z: 0 }, direction(0), 0).headshot).toBe(false);
+    expect(sim.trace({ x: 0, y: 2.60, z: 0 }, direction(0), 0).headshot).toBe(true);
     expect(sim.trace({ x: 0, y: 3, z: 0 }, direction(0), 0).actor).toBeNull();
+  });
+  it('uses the wider round body, larger head and no hit on hat or twig arms',()=>{
+    const sim=duel();
+    expect(sim.trace({x:.8,y:.79,z:0},direction(0),0).actor?.id).toBe(1);
+    expect(sim.trace({x:.4,y:2.60,z:0},direction(0),0).headshot).toBe(true);
+    expect(sim.trace({x:0,y:3.3,z:0},direction(0),0).actor).toBeNull();
+    expect(sim.trace({x:1.2,y:1.83,z:0},direction(0),0).actor).toBeNull();
   });
   it('cover blocks body and head shots', () => {
     const sim = duel(); sim.obstacles = [box];
-    for (const y of [0.65, 1.62, 2.38]) {
+    for (const y of [0.65, 1.83, 2.60]) {
       const hit = sim.trace({ x: 0, y, z: 0 }, direction(0), 0);
       expect(hit.actor).toBeNull(); expect(hit.distance).toBe(4);
     }
@@ -46,7 +53,7 @@ describe('movement and aiming', () => {
     const sim = duel(); sim.obstacles = [box];
     sim.move(sim.player, 0, -30);
     expect(sim.player.z).toBeGreaterThan(-3.38);
-    expect(circleTouchesObstacle(sim.player.x, sim.player.z, 0.63, box)).toBe(false);
+    expect(circleTouchesObstacle(sim.player.x, sim.player.z, 0.74, box)).toBe(false);
     sim.move(sim.player, 6, -1);
     expect(sim.player.x).toBeGreaterThan(5);
   });
@@ -68,7 +75,7 @@ describe('movement and aiming', () => {
     const sim = duel();
     sim.obstacles = [{ x: 0, z: -2, width: 1, depth: 1, height: 4 }];
     // Camera outside the wall sees the enemy, but the muzzle is behind the wall.
-    const origin = { x: 3, y: 2.38, z: 0 }, length = Math.hypot(3, 10);
+    const origin = { x: 3, y: 2.60, z: 0 }, length = Math.hypot(3, 10);
     sim.update(0.01, { ...IDLE_INPUT, shoot: true, aimOrigin: origin, aimDirection: { x: -3 / length, y: 0, z: -10 / length } });
     expect(sim.actors[1].hp).toBe(100);
     expect(sim.shots[0].hitId).toBeNull();
@@ -79,7 +86,7 @@ describe('weapons and match lifecycle', () => {
   it('applies higher damage to a headshot than to the torso', () => {
     const body = duel(); body.update(0.01, { ...IDLE_INPUT, shoot: true });
     expect(body.actors[1].hp).toBe(100 - BODY_DAMAGE);
-    const head = duel(); head.update(0.01, { ...IDLE_INPUT, pitch: Math.atan2(2.38 - 1.72, 10), shoot: true });
+    const head = duel(); head.update(0.01, { ...IDLE_INPUT, pitch: Math.atan2(2.60 - 1.72, 10), shoot: true });
     expect(head.actors[1].hp).toBe(100 - HEAD_DAMAGE);
     expect(head.shots[0].headshot).toBe(true);
   });
@@ -120,7 +127,7 @@ describe('weapons and match lifecycle', () => {
     const a = new Simulation(123), b = new Simulation(123);
     expect(a.actors).toEqual(b.actors);
     expect(a.actors.filter(actor => !actor.isPlayer)).toHaveLength(19);
-    expect(a.actors.every(actor => a.obstacles.every(box => !circleTouchesObstacle(actor.x, actor.z, 0.63, box)))).toBe(true);
+    expect(a.actors.every(actor => a.obstacles.every(box => !circleTouchesObstacle(actor.x, actor.z, 0.74, box)))).toBe(true);
   });
   it('bots fire at one another without requiring a human shot', () => {
     const sim = new Simulation(5);
@@ -153,7 +160,7 @@ describe('jump', () => {
     const vy = sim.player.vy;
     sim.update(0.1, { ...IDLE_INPUT, jump: true });
     expect(sim.player.vy).toBeLessThan(vy);
-    const head = sim.trace({ x: 0, y: 2.38 + sim.player.y, z: 10 }, direction(0), 1);
+    const head = sim.trace({ x: 0, y: 2.60 + sim.player.y, z: 10 }, direction(0), 1);
     expect(head.actor?.id).toBe(0); expect(head.headshot).toBe(true);
     sim.update(1); expect(sim.player.y).toBe(0); expect(sim.player.vy).toBe(0);
   });
@@ -185,7 +192,7 @@ describe('shield, climbing and recoil', () => {
     sim.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(sim.actors[1].shield).toBe(0);
     expect(sim.actors[1].hp).toBe(84);
-    expect(sim.shots[0]).toMatchObject({damage:26,shieldDamage:10,hitId:1,hitHead:{x:0,y:2.95,z:-10}});
+    expect(sim.shots[0]).toMatchObject({damage:26,shieldDamage:10,hitId:1,hitHead:{x:0,y:3.70,z:-10}});
     const other = duel(); other.actors[1].shield = 100;
     other.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(other.actors[1].shield).toBe(74); expect(other.actors[1].hp).toBe(100);
@@ -210,7 +217,7 @@ describe('shield, climbing and recoil', () => {
     stopped.obstacles=[{x:0,z:1.15,width:4,depth:1,height:3}];
     stopped.update(0.01,{...IDLE_INPUT,shoot:true});
     expect(stopped.player.z).toBeLessThanOrEqual(0.021);
-    expect(circleTouchesObstacle(stopped.player.x,stopped.player.z,0.63,stopped.obstacles[0])).toBe(false);
+    expect(circleTouchesObstacle(stopped.player.x,stopped.player.z,0.74,stopped.obstacles[0])).toBe(false);
   });
 });
 
