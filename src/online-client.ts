@@ -17,9 +17,12 @@ export class OnlineClient{
   private lastHitSeq=-1;
   drainHits():Shot[]{return this.pendingHits.splice(0);}
   private async request(path:string,body?:unknown){
-    const res=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
-    if(!res.ok)throw new Error('Authentication or connection failed');
-    return res.json();
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+    try{
+      const res=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:controller.signal});
+      if(!res.ok)throw new Error('Authentication or connection failed');
+      return await res.json();
+    }finally{clearTimeout(timer);}
   }
   async session(){try{const r=await this.request('session');this.member=r.member;}catch{this.member=null;}}
   async presence():Promise<{names:string[];chat:ChatMessage[]}>{const r=await this.request('presence');if(!Array.isArray(r.names)||r.names.length>20||r.names.some((n:unknown)=>typeof n!=='string'||n.length>120))throw Error('Invalid presence');const chat=readChat(r.chat??[]);if(!chat)throw Error('Invalid chat');return {names:r.names,chat};}

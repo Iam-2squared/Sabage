@@ -7,6 +7,13 @@
     <meta name="description" content="移動、射撃、生存。雪だるま20体のシンプルな3Dバトルロイヤル。スマートフォン横画面対応。" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Sabage — Snow. Shoot. Survive.</title>
+    <!-- Minimal independent fallback remains readable even if the hashed stylesheet fails. -->
+    <style>
+      html{background:#102c34;color:#eaf3ed;font-family:system-ui,sans-serif}
+      #load-recovery[hidden]{display:none}
+      #load-recovery{position:fixed;z-index:100;left:50%;bottom:24px;transform:translateX(-50%);width:min(88vw,420px);box-sizing:border-box;padding:16px;background:#102c34;color:#fff;border:1px solid #d3fb83;border-radius:8px;text-align:center;line-height:1.5;font-size:14px}
+      #load-recovery a{display:inline-block;margin-top:8px;color:#d3fb83;text-decoration:underline;padding:8px}
+    </style>
   </head>
   <body>
     <div id="app" class="auth-pending">
@@ -28,7 +35,6 @@
           <div class="lobby-presence-heading"><span><i></i> ONLINE PLAYERS</span><strong id="lobby-count">—</strong></div>
           <p id="lobby-status" role="status">取得中…</p>
           <ul id="lobby-names"></ul>
-          <div id="lobby-pages" hidden><button id="lobby-prev" type="button" aria-label="前のページ">‹</button><span id="lobby-page"></span><button id="lobby-next" type="button" aria-label="次のページ">›</button></div>
           </aside>
         </div>
       </section>
@@ -68,6 +74,9 @@
       </section>
       <div id="fatal" hidden role="alert"></div>
     </div>
+    <aside id="load-recovery" hidden role="alert"><span>ゲームの読み込みに失敗したか、時間がかかっています。</span><a id="load-retry" href="/?refresh=1">再読み込み</a></aside>
+    <noscript>SabageをプレイするにはJavaScriptを有効にしてください。</noscript>
+    <script defer src="/boot-watch.js"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
