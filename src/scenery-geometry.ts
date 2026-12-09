@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SNOWBALLS, BUILDING_SITES, buildingPoint, buildingSize, STOREY_HEIGHT, LIGHTHOUSE, type Obstacle } from './simulation';
+import { type WeaponType, SNOWBALLS, BUILDING_SITES, buildingPoint, buildingSize, STOREY_HEIGHT, LIGHTHOUSE, type Obstacle } from './simulation';
 
 type Rect=[number,number,number,number];
 const EPS=1e-7;
@@ -326,7 +326,7 @@ export function roofDetails():THREE.BufferGeometry{
     if(a!==g)a.dispose();g.dispose();
   };
   BUILDING_SITES.forEach((site,i)=>{
-    const q=buildingSize(3),y=4*STOREY_HEIGHT+1.9,plant=site.interior?q*.76:q*.35,pos=buildingPoint(site,plant,plant);
+    const q=buildingSize(3),y=4*STOREY_HEIGHT+1.9,plant=site.interior?q*.83:q*.35,pos=buildingPoint(site,plant,plant);
     // Rounded vent and curved exhaust terminal, confined to inaccessible
     // decorative equipment on the roof. No additional walkable surface.
     const vent=new THREE.CylinderGeometry(.7,.85,.5,10);vent.translate(pos.x,y+.23,pos.z);append(vent,0x435e74);
@@ -398,12 +398,17 @@ function mergeColored(pieces:{g:THREE.BufferGeometry,color:number}[]):THREE.Buff
   }
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.computeBoundingSphere();return g;
 }
-export function snowmanGun():THREE.BufferGeometry{
+export function snowmanGun(weapon:WeaponType='assault'):THREE.BufferGeometry{
   const pieces:{g:THREE.BufferGeometry,color:number}[]=[];
   const put=(g:THREE.BufferGeometry,color:number,x:number,y:number,z:number)=>{g.translate(x,y,z);pieces.push({g,color});};
-  put(new THREE.BoxGeometry(.16,.20,.58),0x354353,0,0,-.05);
-  put(new THREE.BoxGeometry(.14,.12,.25),0x7a8e9d,0,.10,-.18);
-  const barrel=new THREE.CylinderGeometry(.045,.052,.24,8);barrel.rotateX(Math.PI/2);put(barrel,0x24313b,0,.01,-.43);
+  const length=weapon==='sniper'?1.0:weapon==='pump'?.78:.66;
+  const color=weapon==='assault'?0xb6a17d:weapon==='pump'?0x7e8054:0x50656a;
+  put(new THREE.BoxGeometry(.16,.20,length),color,0,0,-.10);
+  put(new THREE.BoxGeometry(.14,.12,.25),0x354353,0,.10,-.18);
+  if(weapon==='assault')put(new THREE.BoxGeometry(.13,.26,.16),0x354353,0,-.17,-.20);
+  if(weapon==='pump')put(new THREE.BoxGeometry(.20,.18,.32),0x414a4d,0,-.03,-.39);
+  if(weapon==='sniper'){const scope=new THREE.CylinderGeometry(.065,.065,.38,8);scope.rotateX(Math.PI/2);put(scope,0x273746,0,.20,-.22);}
+  const barrel=new THREE.CylinderGeometry(.045,.052,.24,8);barrel.rotateX(Math.PI/2);put(barrel,0x24313b,0,.01,-length/2-.20);
   put(new THREE.BoxGeometry(.10,.19,.13),0x664a34,0,-.14,.06);
   return mergeColored(pieces);
 }
@@ -462,7 +467,7 @@ export function fortressArt():THREE.BufferGeometry{
   };
   BUILDING_SITES.forEach((site,index)=>{
     const q=buildingSize(3),top=4*STOREY_HEIGHT;
-    const hut=buildingPoint(site,q-5,5);
+    const hut=buildingPoint(site,q-4,q-8);
     const roofColor=[0x436b86,0x517e96,0x955542,0x596d91][index];
     // Closed triangular gable, overhang and ridge cap on the solid roof.
     const shape=new THREE.Shape();shape.moveTo(-3.45,0);shape.lineTo(3.45,0);shape.lineTo(0,1.65);shape.closePath();

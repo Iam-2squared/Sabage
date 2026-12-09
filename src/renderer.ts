@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
+import { validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails, fortressArt } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
@@ -70,6 +70,8 @@ export class GameRenderer {
   private readonly snowGeometry = snowmanGeometry();
   private readonly accessoryGeometry = snowmanAccessories();
   private readonly gunGeometry = snowmanGun();
+  private readonly pumpGeometry=snowmanGun('pump');
+  private readonly sniperGeometry=snowmanGun('sniper');
   private readonly snowTexture=surfaceTexture('snow');
   private readonly iceTexture=surfaceTexture('ice');
   private readonly groundTexture=surfaceTexture('ground');
@@ -141,7 +143,7 @@ export class GameRenderer {
     this.boundaryWall.position.y = 4.5;
     this.scene.add(this.boundaryWall);
     this.disposables.push(boundaryGeometry, boundaryMaterial, wallGeometry, wallMaterial,
-      this.snowGeometry, this.accessoryGeometry, this.gunGeometry, this.snow, this.accessoryMaterial, this.shadowGeometry, this.shadowMaterial);
+      this.snowGeometry, this.accessoryGeometry, this.gunGeometry, this.pumpGeometry, this.sniperGeometry, this.snow, this.accessoryMaterial, this.shadowGeometry, this.shadowMaterial);
     this.disposables.push(this.crystalGeometry, this.crystalMaterial);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.container);
@@ -152,10 +154,9 @@ export class GameRenderer {
     const group = new THREE.Group();
     group.add(new THREE.Mesh(this.snowGeometry, this.snow));
     group.add(new THREE.Mesh(this.accessoryGeometry,this.accessoryMaterial));
-    const gun = new THREE.Mesh(this.gunGeometry,this.accessoryMaterial);
-    gun.position.set(.80,1.82,-.54);
-    gun.name='gun';
-    group.add(gun);
+    for(const [name,geometry] of [['assault',this.gunGeometry],['pump',this.pumpGeometry],['sniper',this.sniperGeometry]] as const){
+      const gun=new THREE.Mesh(geometry,this.accessoryMaterial);gun.position.set(.80,1.82,-.54);gun.name='gun-'+name;group.add(gun);
+    }
     const shadow = new THREE.Mesh(this.shadowGeometry, this.shadowMaterial);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.025;
@@ -344,7 +345,7 @@ export class GameRenderer {
       group.position.set(actor.x, actor.y, actor.z);
       const shadow = group.getObjectByName('ground-shadow');
       if (shadow) shadow.position.y = sim.supportHeight(actor) + 0.025 - actor.y;
-      const gun = group.getObjectByName('gun');
+      const gun = group.getObjectByName('gun-'+validWeapon(actor.weapon));
       if (gun) gun.position.z = -0.54 + (actor.isPlayer ? kick * 0.35 : 0);
       group.rotation.y = actor.yaw;
       group.rotation.x = actor.isPlayer ? -kick * 0.08 : 0;
@@ -354,7 +355,7 @@ export class GameRenderer {
       if(!this.viewFrustum.intersectsSphere(this.actorBounds))continue;
       group.updateMatrixWorld(true);
       for(const child of group.children){
-        if(!(child instanceof THREE.Mesh)||child.name==='ground-shadow')continue;
+        if(!(child instanceof THREE.Mesh)||child.name==='ground-shadow'||child.name.startsWith('gun-')&&child!==gun)continue;
         const batch=this.actorBatches.get(child.geometry)!.get(child.material as THREE.Material)!;
         batch.setMatrixAt(batch.count++,child.matrixWorld);
       }

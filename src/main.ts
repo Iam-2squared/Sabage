@@ -1,10 +1,11 @@
+import {weaponIcons} from './weapon-icons';
 import './style.css';
 import { Controls } from './controls';
 import { GameRenderer } from './renderer';
 import { BattleAudio } from './audio';
 import { OnlineClient, type RankingEntry } from './online-client';
 import type {ChatMessage} from './chat';
-import { Simulation, IDLE_INPUT, type Actor, type KillEvent } from './simulation';
+import { Simulation, IDLE_INPUT, type Actor, type KillEvent, type WeaponType } from './simulation';
 import { Radar } from './radar';
 import { DamageLabels } from './damage-labels';
 import { NameLabels } from './name-labels';
@@ -168,6 +169,22 @@ function boot() {
   }
   let screen: Screen = 'start';
   let firstPerson=false;
+  let selectedWeapon:WeaponType='assault';
+  const weaponSlots=[...document.querySelectorAll<HTMLButtonElement>('[data-weapon]')];
+  function selectWeapon(weapon:WeaponType){
+    selectedWeapon=weapon;
+    for(const button of weaponSlots)button.setAttribute('aria-pressed',String(button.dataset.weapon===weapon));
+  }
+  for(const button of weaponSlots){
+    const weapon=button.dataset.weapon as WeaponType;
+    button.querySelector('img')!.src=weaponIcons[weapon];
+    button.addEventListener('click',()=>{if(screen==='battle'&&!observing)selectWeapon(weapon);});
+  }
+  document.addEventListener('keydown',e=>{
+    if(screen!=='battle'||observing||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
+    const weapon=({'Digit1':'assault','Digit2':'pump','Digit3':'sniper'} as const)[e.code as 'Digit1'|'Digit2'|'Digit3'];
+    if(weapon){e.preventDefault();selectWeapon(weapon);}
+  });
   const chatForm=element<HTMLFormElement>('arena-chat-form'),chatInput=element<HTMLInputElement>('chat-input');
   const chatLog=element('arena-chat-log'),chatStatus=element('chat-status');
   let chatEditing=false,chatComposing=false,chatHadMouseLock=false,chatKey='',chatStatusTimer:ReturnType<typeof setTimeout>|undefined;
@@ -422,11 +439,12 @@ function boot() {
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;presentation.accept(simulation.actors,snap.elapsed,client.snapshotReceivedAt);ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
         if(simulation.actors.length)updateSpectating();
-        if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped});}
+        if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped,weapon:selectedWeapon});}
         if(simulation.actors.length){
           const hits=client.drainHits();
           const visual=presentation.sample(simulation,simulation.player.id,now,dt,observing?{...IDLE_INPUT,yaw:simulation.player.yaw}:{...IDLE_INPUT,moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:controls.pitch,sprint:controls.sprint});
           const self=visual.actors[0]??simulation.player;
+          if(!observing)self.weapon=selectedWeapon;
           if(!observing){damageLabels.add(hits,self.id);radar.update(self,visual.actors,controls.yaw);}
           element('scope-mask').hidden=observing||!controls.scoped;element('battle-screen').classList.toggle('scoped',!observing&&controls.scoped);
           const target=observing?visual.actors.find(a=>a.id===followTarget?.id)??followTarget??self:undefined;
@@ -440,7 +458,7 @@ function boot() {
       const jump = dt > 0 && controls.consumeJump();
       const wasGrounded = simulation.isGrounded(simulation.player);
       simulation.update(dt, { moveX: controls.moveX, moveZ: controls.moveY, yaw: controls.yaw, pitch: controls.pitch,
-        shoot: controls.firing, sprint: controls.sprint, jump,
+        shoot: controls.firing, sprint: controls.sprint, jump, weapon:selectedWeapon,
         aimOrigin: aim.origin, aimDirection: aim.direction });
       if (jump && wasGrounded && simulation.player.vy > 0) audio.play('jump');
       updateHud(now);
