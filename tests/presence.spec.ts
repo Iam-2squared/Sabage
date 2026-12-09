@@ -28,7 +28,9 @@ test.describe('online player presence',()=>{
     await expect(page.locator('#lobby-names b')).toHaveCount(0);
     await expect(page.locator('#start-screen .eyebrow,#start-screen .tagline,.start-footer,.orientation-hint')).toHaveCount(0);
     await expect(page.locator('#world canvas')).toBeHidden();
-    await expect(page.locator('#start-screen')).toHaveCSS('background-image',/lobby-art/);
+    await expect(page.locator('#start-screen')).toHaveCSS('background-image',/lobby-key-art\.jpg/);
+    const imageSize=await page.evaluate(async()=>{const img=new Image();img.src='/lobby-key-art.jpg';await img.decode();return [img.naturalWidth,img.naturalHeight];});
+    expect(imageSize).toEqual([1536,864]);
     await expect(page.locator('#lobby-chat-log')).toContainText('<b>hello</b>');
     await expect(page.locator('#lobby-chat-log b')).toHaveCount(1);
     expect(arenaConnections).toBe(0);
