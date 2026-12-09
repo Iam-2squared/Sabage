@@ -139,7 +139,14 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 @media(orientation:landscape) and (max-width:900px){#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{left:50%;width:clamp(76px,15vw,132px)}.combat-panels{flex-direction:column-reverse;align-items:flex-end}#kill-feed{max-height:24vh}}
 @media(orientation:portrait){#enemy-radar{width:64px;top:52px}#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{left:50%;width:64px}.health-panel{bottom:max(28px,env(safe-area-inset-bottom));width:min(210px,48vw)}#kill-ranking{width:clamp(95px,29vw,145px)}}
 
-/* Wide, shallow radar flush with the top of the playable viewport.
-   Stretch the SVG horizontally, including contacts, without increasing its depth. */
-#enemy-radar,#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{top:max(0px,env(safe-area-inset-top));left:50%;width:clamp(126px,29vw,252px);height:clamp(34px,7.5vw,64px)}
-@media(orientation:portrait){#enemy-radar,#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{top:52px;width:clamp(100px,32vw,160px);height:36px}}
+/* Small lower semicircle, and compact side-by-side combat notices.
+   The ranking background reaches the right edge while text respects the safe area. */
+#enemy-radar,#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{top:max(0px,env(safe-area-inset-top));left:50%;width:clamp(68px,12vw,104px);height:auto}
+@media(orientation:landscape){
+  .battle-header{top:max(2px,env(safe-area-inset-top));right:2px}
+  .combat-panels{flex-direction:row;align-items:flex-start;gap:4px}
+  #kill-ranking{flex:0 0 auto;width:calc(clamp(112px,18vw,166px) + max(0px,env(safe-area-inset-right) - 7px));padding-right:max(7px,env(safe-area-inset-right));font-size:10px}
+  #kill-feed{flex:0 0 auto;width:clamp(82px,calc(18vw - env(safe-area-inset-right)),150px);max-height:24vh;padding:5px 7px;font-size:10px}
+  #kill-feed-list li{min-height:13px}
+}
+@media(orientation:portrait){#enemy-radar,#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{top:52px;width:68px;height:auto}}
