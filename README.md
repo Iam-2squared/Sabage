@@ -30,3 +30,5 @@ GLACIER SKY VAULT 初版（マップ8）：172m四方の地上に氷河洞窟・
 Map 9 quality pass: more substantial connected terrain and roofed approaches, asymmetric floating ice courses, world-scale ice/metal textures, faceted glacier bands, static ground tint and baked contact shadows. No real-time shadow passes or extra simulation bodies.
 
 Map 10: three large, open, playable multi-storey facilities (24×16m command centre, 18×18m research station, 20×18m industrial warehouse), real floors, upper windows, roof access via exterior stairs, differentiated materials. Existing islands and network systems remain.
+
+Map 11: four 32×32m four-storey facilities attached to both glacier walls at each field corner; sixteen inward-facing exterior stair flights and accessible roofs. A 34.3m striped lighthouse with 72 real spiral treads, six turns and an observation deck at 28.8m. Scattered industrial clusters removed; central floating routes retained.
