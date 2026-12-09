@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import * as THREE from 'three';
-import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround,arenaArt,roofDetails,snowmanAccessories,snowmanGun,buildingDetails} from './scenery-geometry';
+import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround,arenaArt,roofDetails,snowmanAccessories,snowmanGun,buildingDetails,fortressArt} from './scenery-geometry';
 import {Simulation,SNOWBALLS,BODY_HEIGHT,rayObstacle,shelter} from './simulation';
 
 function area(g:THREE.BufferGeometry){
@@ -65,7 +65,7 @@ describe('visual geometry',()=>{
     expect(hit[0].distance).toBeCloseTo(1);
   });
   it('keeps all world artwork and curved roof details in a small static geometry budget',()=>{
-    for(const g of [arenaArt(),roofDetails(),buildingDetails()]){
+    for(const g of [arenaArt(),roofDetails(),buildingDetails(),fortressArt()]){
       const p=g.getAttribute('position'),c=g.getAttribute('color');
       expect(p.count).toBeGreaterThan(0);expect(p.count/3).toBeLessThan(3500);
       expect(c.count).toBe(p.count);

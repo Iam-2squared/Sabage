@@ -227,7 +227,7 @@ export function arenaArt():THREE.BufferGeometry{
   // diagonal seams or floating road ends. River crossings are real bridges.
   const roads=[[-70,70,-32,-26],[-70,70,26,32],
     [-32,-26,-26,-5.5],[-32,-26,5.5,26],[26,32,-26,-5.5],[26,32,5.5,26],
-    [-73,-67,-54,-32],[64,70,-54,-32],[-73,-67,32,54],[67,73,32,54]];
+    [-69,-63,-46,-32],[63,69,-46,-32],[-69,-63,32,46],[63,69,32,46]];
   const inner=roads.map(([x0,x1,z0,z1])=>[x0+.55,x1-.55,z0+.55,z1-.55]);
   const xs=[...new Set([...roads,...inner].flatMap(r=>r.slice(0,2)))].sort((a,b)=>a-b);
   const zs=[...new Set([...roads,...inner].flatMap(r=>r.slice(2)))].sort((a,b)=>a-b);
@@ -295,7 +295,7 @@ export function facilitySigns():{geometry:THREE.BufferGeometry,texture:THREE.Can
   }
   const pos:number[]=[],uv:number[]=[];
   BUILDING_SITES.forEach((site,i)=>{
-    const a=site.axis==='x'?'z':'x',q=32;
+    const a=site.axis==='x'?'z':'x',q=buildingSize(0);
     const point=(along:number,y:number)=>{
       const p=a==='x'?buildingPoint(site,q+.257,along):buildingPoint(site,along,q+.257);return [p.x,y,p.z];
     };
@@ -444,6 +444,57 @@ export function buildingDetails():THREE.BufferGeometry{
       const canopy=new THREE.BoxGeometry(other==='x'?.85:4.5,.16,other==='x'?4.5:.85);
       if(other==='x')canopy.rotateZ(Math.sign(site.x)*.13);else canopy.rotateX(-Math.sign(site.z)*.13);
       put(canopy,colors[index],p.x,p.y,p.z);
+    }
+  });
+  return mergeColored(pieces);
+}
+
+/** Stylized architectural kit, merged into a single static draw. Chunky
+ * chamfered cornices, wood/metal braces, pitched roofs and opaque windows
+ * are designed around the actual fort hulls, not new floating obstacles. */
+export function fortressArt():THREE.BufferGeometry{
+  const pieces:{g:THREE.BufferGeometry,color:number}[]=[];
+  const add=(g:THREE.BufferGeometry,color:number,x:number,y:number,z:number)=>{
+    g.translate(x,y,z);pieces.push({g,color});
+  };
+  BUILDING_SITES.forEach((site,index)=>{
+    const q=buildingSize(3),top=4*STOREY_HEIGHT;
+    const hut=site.interior?buildingPoint(site,q-5,5):buildingPoint(site,5,q-5);
+    const roofColor=[0x436b86,0x517e96,0x955542,0x596d91][index];
+    // Closed triangular gable, overhang and ridge cap on the solid roof.
+    const shape=new THREE.Shape();shape.moveTo(-3.45,0);shape.lineTo(3.45,0);shape.lineTo(0,1.65);shape.closePath();
+    const roof=new THREE.ExtrudeGeometry(shape,{depth:6.9,bevelEnabled:false,steps:1});
+    roof.translate(0,0,-3.45);if(index%2)roof.rotateY(Math.PI/2);
+    add(roof,roofColor,hut.x,top+3.65,hut.z);
+    add(new THREE.BoxGeometry(index%2?6.95:.18,.14,index%2?.18:6.95),0xd2e0e9,hut.x,top+5.31,hut.z);
+    const other=site.axis==='x'?'z':'x';
+    const panel=[0x749cb6,0x89b8cf,0xc38c62,0x829ec5][index];
+    const dark=0x344d64;
+    for(let n=0;n<4;n++){
+      const size=buildingSize(n),y=n*STOREY_HEIGHT;
+      const point=(a:number,depth:number)=>other==='x'?buildingPoint(site,size+depth,a):buildingPoint(site,a,size+depth);
+      const box=(a:number,h:number,w:number,height:number,depth:number,offset:number,color:number)=>{
+        const p=point(a,offset);
+        add(new THREE.BoxGeometry(other==='x'?depth:w,height,other==='x'?w:depth),color,p.x,h,p.z);
+      };
+      // Large blocks of contrasting painted facade, real recessed opening
+      // frames remain; opaque inset panels are confined to closed wall spans.
+      for(const a of [size*.09,size*.36,size*.64,size*.91]){
+        box(a,y+2.03,2.0,2.45,.12,.30,panel);
+        box(a,y+2.12,1.56,1.83,.13,.37,dark);
+        box(a,y+2.25,1.33,1.53,.07,.45,0x7aabc3);
+        box(a,y+2.15,.12,1.83,.10,.49,dark);
+      }
+      // Broad projecting fascia below the balcony walking surface.
+      box(size/2,y+3.96,size,.36,.65,.25,roofColor);
+      // Warm lamps above each actual main/upper balcony door.
+      box(size/2,y+3.60,.82,.19,.20,.38,0xf2d6a1);
+      // Chunky angled supports underneath the balcony ends, above headroom.
+      for(const a of [1.5,size-1.5]){
+        const p=point(a,.55),g=new THREE.BoxGeometry(other==='x'?1.2:.25,.22,other==='x'?.25:1.2);
+        if(other==='x')g.rotateZ(Math.sign(site.x)*.40);else g.rotateX(-Math.sign(site.z)*.40);
+        add(g,roofColor,p.x,y+3.55,p.z);
+      }
     }
   });
   return mergeColored(pieces);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
-import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails } from './scenery-geometry';
+import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails, fortressArt } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -206,7 +206,7 @@ export class GameRenderer {
     this.scenery.add(boxes,caps);
     if(manufactured.length){
       const palette={concrete:0x8e9daa,metal:0x425b70,container:0x985a46,beam:0x9e8660,platform:0x6e8799,shelter:0xdceef0};
-      const finishes={command:0x9eacb8,research:0xd0dce1,warehouse:0x788b9b,trim:0x334b61,roof:0xc3d7e4,beacon:0xdce8ed,beaconBand:0xb85a4d,lantern:0xf8ce76,balcony:0x8ca5b8,accent:0x456f89};
+      const finishes={command:0x9eacb8,research:0xd0dce1,warehouse:0x788b9b,trim:0x334b61,roof:0xc3d7e4,beacon:0xdce8ed,beaconBand:0xb85a4d,lantern:0xf8ce76,balcony:0x8ca5b8,accent:0x456f89,brick:0xad7764,timber:0xa68d70,bluePanel:0x719cb2,sandPanel:0xc0b5a2,roofTile:0x526e86};
       this.scenery.add(new THREE.Mesh(solidSurface(manufactured,o=>o.finish?finishes[o.finish]:palette[o.kind as keyof typeof palette],sim.online?'industrial':'legacy'),new THREE.MeshLambertMaterial({vertexColors:true,map:sim.online?this.industrialTexture:null})));
       if(sim.online){
         const l=LIGHTHOUSE,parts=[];
@@ -235,6 +235,7 @@ export class GameRenderer {
       const detailMaterial=new THREE.MeshLambertMaterial({vertexColors:true});
       this.scenery.add(new THREE.Mesh(roofDetails(),detailMaterial));
       this.scenery.add(new THREE.Mesh(buildingDetails(),detailMaterial.clone()));
+      this.scenery.add(new THREE.Mesh(fortressArt(),detailMaterial.clone()));
       const terrain=snowGround();
       // Macro variation is vertex colour, not a large downloaded texture.
       const ground=new THREE.Mesh(terrain,new THREE.MeshLambertMaterial({vertexColors:true,map:this.groundTexture}));
