@@ -63,6 +63,10 @@ test.describe('mobile landscape', () => {
       await page.setViewportSize({ width, height });
       await expect(page.locator('.ammo-panel')).toHaveCount(0);
       const radar=(await page.locator('#enemy-radar').boundingBox())!;
+      expect(radar.y).toBeCloseTo(0,0);
+      expect(radar.width).toBeCloseTo(Math.min(252,Math.max(126,width*.29)),0);
+      expect(radar.width/radar.height).toBeGreaterThan(3);
+      expect(radar.x+radar.width/2).toBeCloseTo(width/2,0);
       const hp = (await page.locator('.health-panel').boundingBox())!;
       for (const selector of ['#joystick', '.alive-panel']) {
         const other = (await page.locator(selector).boundingBox())!;
