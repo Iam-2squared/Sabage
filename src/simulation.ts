@@ -245,7 +245,7 @@ export type BuildingSite=typeof BUILDING_SITES[number];
 export function buildingStairs(site:BuildingSite,level:number):Obstacle[]{
   const x=site.x-Math.sign(site.x)*(site.width/2+1.9),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
   const step=(z:number,d:number,top:number,w=3.4):Obstacle=>({...part(x,site.z+z,w,d,Math.max(0,top-.35),top,'metal'),finish:'trim'});
-  if(level>0)out.push(step(-6.5,3.6,y,3.8));
+  if(level>0)out.push(step(-6.5,1.6,y,3.8));
   for(let i=0;i<6;i++)out.push(step(-5+i*1.4,1.4,y+(i+1)*.7));
   out.push(step(4.6,3.8,y+STOREY_HEIGHT,3.8));
   return out;
@@ -258,19 +258,19 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
   // the arena; no inaccessible stair outside the boundary.
   add(sx*(w/2-.25),0,.5,d,0,storeys*STOREY_HEIGHT,'concrete');
   add(0,sz*(d/2-.25),w-.5,.5,0,storeys*STOREY_HEIGHT,'concrete');
+  // Full-height piers and columns: one solid each instead of four stacked boxes.
+  for(const [lo,hi] of [[-16,-8.6],[-4.4,2.5],[6.7,16]])add(-sx*w/2,(lo+hi)/2,.5,hi-lo,0,storeys*STOREY_HEIGHT,'concrete');
+  for(const [lo,hi] of [[-16,-12],[-4,4],[12,16]])add((lo+hi)/2,-sz*d/2,hi-lo,.5,0,storeys*STOREY_HEIGHT,'concrete');
+  for(const dx of [-8,8])add(dx,0,.8,.8,0,storeys*STOREY_HEIGHT,'metal','trim');
   for(let level=0;level<storeys;level++){
     const y=level*STOREY_HEIGHT,top=(level+1)*STOREY_HEIGHT;
     // Inward x facade: two wide doorways, aligned with lower/upper landings.
-    for(const [lo,hi] of [[-16,-8.6],[-4.4,2.5],[6.7,16]])add(-sx*w/2,(lo+hi)/2,.5,hi-lo,y,top,'concrete');
     for(const door of [-6.5,4.6])add(-sx*w/2,door,.5,4.2,y+3.9,top,'metal','trim');
     // Inward z facade: two broad window bays or ground entrances.
-    for(const [lo,hi] of [[-16,-12],[-4,4],[12,16]])add((lo+hi)/2,-sz*d/2,hi-lo,.5,y,top,'concrete');
     for(const dx of [-8,8]){
       add(dx,-sz*d/2,8,.5,y+3.35,top,'metal','trim');
       if(level>0)add(dx,-sz*d/2,8,.5,y,y+1.05,'metal','trim');
     }
-    // Two internal pillars also give cover without dividing the room.
-    for(const dx of [-8,8])add(dx,0,.8,.8,y,top,'metal','trim');
     add(0,0,w,d,top-.35,top,'metal',level===storeys-1?'roof':'trim');
     out.push(...buildingStairs(site,level));
   }
