@@ -120,12 +120,30 @@ function boot() {
   let screen: Screen = 'start';
   let firstPerson=false;
   const viewToggle=element<HTMLButtonElement>('view-toggle');
-  viewToggle.addEventListener('click',()=>{
+  // Apply on touch-down, like FIRE/SCOPE, rather than waiting for Safari's
+  // synthesized click. The next normal render uses the existing predicted pose.
+  // No network round trip, extra render, camera animation or simulation reset.
+  function switchView(){
+    if(screen!=='battle'||observing)return;
     firstPerson=!firstPerson;
     viewToggle.textContent=firstPerson?'FPS':'TPS';
     viewToggle.setAttribute('aria-pressed',String(firstPerson));
     viewToggle.setAttribute('aria-label',firstPerson?'三人称視点に切り替え':'一人称視点に切り替え');
-    closePlayers();
+    if(!playersPanel.hidden)closePlayers();
+  }
+  let touchViewAt=-Infinity;
+  viewToggle.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='mouse'||event.button!==0)return;
+    event.preventDefault();event.stopPropagation();
+    touchViewAt=performance.now();
+    switchView();
+  });
+  viewToggle.addEventListener('click',event=>{
+    // A compatibility click from the same touch must not toggle twice.
+    // Keyboard and real mouse activation still work.
+    if(event.detail!==0&&performance.now()-touchViewAt<750)return;
+    if(event instanceof PointerEvent&&event.pointerType&&event.pointerType!=='mouse')return;
+    switchView();
   });
   let lastTime = performance.now();
   let hitUntil = 0;
