@@ -14,8 +14,8 @@ export class NameLabels{
       if(!node){node=document.createElement('span');node.className='player-name';node.dataset.actor=String(a.id);this.root.append(node);this.nodes.set(a.id,node);}
       if(node.textContent!==a.displayName)node.textContent=a.displayName;
       node.classList.toggle('own-name',a.id===self);
-      const pos=project(a);node.hidden=!pos;
-      if(pos)node.style.transform=`translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`;
+      const pos=project(a);if(node.hidden!==!pos)node.hidden=!pos;
+      if(pos){const transform=`translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`;if(node.style.transform!==transform)node.style.transform=transform;}
     }
     for(const [id,node]of this.nodes)if(!ids.has(id)){node.remove();this.nodes.delete(id);}
   }

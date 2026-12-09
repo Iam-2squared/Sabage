@@ -173,3 +173,21 @@ describe('authoritative kill feed and skipable kill camera',()=>{
     expect(b.alive).toBe(true);
   });
 });
+
+describe('online collision broad phase',()=>{
+  it('preserves exact candidate hits and support heights across the full arena and cell borders',()=>{
+    const s=new Simulation(12,true),p=s.joinOnline();
+    let candidates=0,queries=0;
+    for(let x=-88;x<=88;x+=2)for(let z=-88;z<=88;z+=2){
+      const all=s.obstacles.filter(o=>circleTouchesObstacle(x,z,.63,o));
+      const nearby=s.nearbyObstacles(x,z);
+      expect(nearby.filter(o=>circleTouchesObstacle(x,z,.63,o))).toEqual(all);
+      p.x=x;p.z=z;p.y=50;
+      expect(s.supportHeight(p)).toBe(Math.max(0,...all.map(o=>o.height)));
+      candidates+=nearby.length;queries++;
+    }
+    expect(candidates/queries).toBeLessThan(s.obstacles.length/10);
+    s.obstacles=[{x:0,z:0,width:2,depth:2,height:3}];
+    p.x=p.z=0;expect(s.supportHeight(p)).toBe(3);
+  });
+});

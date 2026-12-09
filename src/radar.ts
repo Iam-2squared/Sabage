@@ -21,7 +21,8 @@ export class Radar {
     for(const d of dots){
       let node=this.nodes.get(d.id);
       if(!node){node=document.createElementNS('http://www.w3.org/2000/svg','circle');node.setAttribute('data-actor',String(d.id));node.setAttribute('r','3.5');node.setAttribute('fill','#ff565f');this.layer.append(node);this.nodes.set(d.id,node);}
-      node.setAttribute('cx',d.x.toFixed(2));node.setAttribute('cy',d.y.toFixed(2));node.setAttribute('opacity',d.far||d.rear?'0.72':'1');node.setAttribute('data-rear',String(d.rear));node.setAttribute('data-far',String(d.far));
+      const attrs={cx:d.x.toFixed(2),cy:d.y.toFixed(2),opacity:d.far||d.rear?'0.72':'1','data-rear':String(d.rear),'data-far':String(d.far)};
+      for(const [name,value] of Object.entries(attrs))if(node.getAttribute(name)!==value)node.setAttribute(name,value);
     }
   }
 }
