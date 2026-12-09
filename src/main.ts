@@ -125,7 +125,7 @@ function boot() {
   function updateSpectating(){
     const self=simulation.player,death=self.death;
     if(self.alive){
-      if(observing){resetSpectating();controls.setEnabled(true);recoil=damageKick=0;damageLabels.clear();nameLabels.clear();}
+      if(observing){resetSpectating();controls.setEnabled(!chatEditing);recoil=damageKick=0;damageLabels.clear();nameLabels.clear();}
       return;
     }
     if(!observing){observing=true;controls.setEnabled(false);damageLabels.clear();nameLabels.clear();}
@@ -152,6 +152,62 @@ function boot() {
   }
   let screen: Screen = 'start';
   let firstPerson=false;
+  const chatForm=element<HTMLFormElement>('arena-chat-form'),chatInput=element<HTMLInputElement>('chat-input');
+  const chatLog=element('arena-chat-log'),chatStatus=element('chat-status');
+  let chatEditing=false,chatKey='',chatStatusTimer:ReturnType<typeof setTimeout>|undefined;
+  function renderChat(){
+    const history=screen==='battle'?(client?.chat??[]):[];
+    const key=JSON.stringify(history);if(key===chatKey)return;chatKey=key;
+    chatLog.replaceChildren();
+    for(const message of history){
+      const li=document.createElement('li'),name=document.createElement('b'),body=document.createElement('span');
+      name.textContent=message.name;body.textContent=message.text;li.append(name,document.createTextNode(' '),body);chatLog.append(li);
+    }
+    chatLog.hidden=!history.length;chatLog.scrollTop=chatLog.scrollHeight;
+  }
+  function showChatStatus(message:string){
+    chatStatus.textContent=message;chatStatus.hidden=false;
+    if(chatStatusTimer!==undefined)clearTimeout(chatStatusTimer);
+    chatStatusTimer=setTimeout(()=>{chatStatus.hidden=true;},2500);
+  }
+  function updateChatViewport(){
+    const v=window.visualViewport;
+    chatForm.style.setProperty('--keyboard-offset',chatEditing&&v?Math.max(0,innerHeight-v.height-v.offsetTop)+'px':'0px');
+  }
+  function closeChat(){
+    chatInput.blur();chatEditing=false;chatForm.classList.remove('editing');updateChatViewport();
+  }
+  if(client){
+    element('battle-screen').classList.add('chat-enabled');
+    chatForm.hidden=false;
+    client.onChat=renderChat;client.onChatError=showChatStatus;
+    chatInput.addEventListener('focus',()=>{
+      if(screen!=='battle')return;
+      chatEditing=true;controls.setEnabled(false);chatForm.classList.add('editing');closePlayers();updateChatViewport();
+    });
+    chatInput.addEventListener('blur',()=>{
+      chatEditing=false;chatForm.classList.remove('editing');updateChatViewport();
+      controls.setEnabled(screen==='battle'&&!observing);
+    });
+    window.visualViewport?.addEventListener('resize',updateChatViewport);
+    window.visualViewport?.addEventListener('scroll',updateChatViewport);
+    element('chat-send').addEventListener('pointerdown',e=>{if(document.activeElement===chatInput)e.preventDefault();});
+    chatForm.addEventListener('submit',e=>{
+      e.preventDefault();if(screen!=='battle')return;
+      if(!chatInput.value.trim()){chatInput.focus();return;}
+      if(client.sendChat(chatInput.value)){chatInput.value='';chatStatus.hidden=true;closeChat();}
+      else showChatStatus('送信できません。少し間隔を空けてください');
+    });
+    chatInput.addEventListener('keydown',e=>{
+      e.stopPropagation();
+      if(e.key==='Escape'){e.preventDefault();closeChat();}
+    });
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Enter'&&!e.isComposing&&!e.repeat&&screen==='battle'&&!chatEditing&&!(e.target instanceof Element&&e.target.closest('input,button,textarea,select'))){
+        e.preventDefault();chatInput.focus();
+      }
+    });
+  }
   const viewToggle=element<HTMLButtonElement>('view-toggle');
   // Apply on touch-down, like FIRE/SCOPE, rather than waiting for Safari's
   // synthesized click. The next normal render uses the existing predicted pose.
@@ -190,6 +246,7 @@ function boot() {
 
   function setScreen(next: Screen) {
     screen = next;
+    closeChat();chatInput.value='';chatStatus.hidden=true;renderChat();
     closePlayers();
     presentation.reset();resetSpectating();renderKillFeed([]);
     damageLabels.clear();nameLabels.clear();

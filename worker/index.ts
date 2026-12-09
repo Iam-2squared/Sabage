@@ -1,9 +1,10 @@
 import {DurableObject} from 'cloudflare:workers';
 import {Simulation,IDLE_INPUT,ARENA_MAP_VERSION,type Actor,type PlayerInput} from '../src/simulation';
+import {CHAT_LIMIT,CHAT_INTERVAL,cleanChat,type ChatMessage} from '../src/chat';
 type Input=PlayerInput&{scoped?:boolean};
 type Member={id:string;name:string};
 type RankRow={member:string;name:string;kills:number};
-type Peer={ws:WebSocket;actor:Actor;member:Member;token:string;expires:number;last:number;lastMessage:number;verifyAt:number;input:Input};
+type Peer={ws:WebSocket;actor:Actor;member:Member;token:string;expires:number;last:number;lastMessage:number;lastChat:number;verifyAt:number;input:Input};
 type Env={ARENA:DurableObjectNamespace;ASSETS:Fetcher;KGS_IDENTITY:Fetcher;KGS_SABAGE_INTEGRATION_SECRET:string};
 const KGS='https://kgs01.yosuke-gw.workers.dev/api/integrations/sabage/';
 const cookieName='__Host-sabage_session';
@@ -70,6 +71,18 @@ export class Arena extends DurableObject<Env>{
   private timer:ReturnType<typeof setInterval>|null=null;
   private lastTick=Date.now();private seq=0;
   private leaders:RankRow[]=[];
+  private chat:ChatMessage[]=[];private chatId=0;
+  private sendChat(p:Peer,packet:unknown){try{p.ws.send(JSON.stringify(packet));}catch{this.remove(p);}}
+  private receiveChat(p:Peer,value:unknown,now:number){
+    if(p.expires<=now)return;
+    const message=cleanChat(value);
+    if(!message||now-p.lastChat<CHAT_INTERVAL){this.sendChat(p,{type:'chat-error',reason:message?'rate':'invalid'});return;}
+    p.lastChat=now;
+    this.chat.push({id:++this.chatId,name:p.member.name,text:message});
+    if(this.chat.length>CHAT_LIMIT)this.chat.splice(0,this.chat.length-CHAT_LIMIT);
+    const packet={type:'chat',messages:this.chat};
+    for(const peer of this.peers.values())if(peer.expires>now)this.sendChat(peer,packet);
+  }
   private refreshRanking(){this.leaders=this.ctx.storage.sql.exec<RankRow>('SELECT t.member,n.name,t.kills FROM totals t JOIN player_names n ON t.member=n.member ORDER BY t.kills DESC,t.member ASC LIMIT 5').toArray();}
   private saveName(member:Member){this.ctx.storage.sql.exec('INSERT INTO player_names(member,name) VALUES(?,?) ON CONFLICT(member) DO UPDATE SET name=excluded.name',member.id,member.name);this.refreshRanking();}
   constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS player_names (member TEXT PRIMARY KEY,name TEXT NOT NULL)');this.refreshRanking();}
@@ -89,20 +102,26 @@ export class Arena extends DurableObject<Env>{
     const actor=this.sim.joinOnline(rows[0]?.kills??0);
     actor.displayName=member.name;
     const pair=new WebSocketPair(),client=pair[0],ws=pair[1];ws.accept();
-    const now=Date.now(),peer:Peer={ws,actor,member,token:t,expires,last:now,lastMessage:0,verifyAt:now+120000,input:{...IDLE_INPUT}};
+    const now=Date.now(),peer:Peer={ws,actor,member,token:t,expires,last:now,lastMessage:0,lastChat:-Infinity,verifyAt:now+120000,input:{...IDLE_INPUT}};
     this.peers.set(member.id,peer);
     ws.addEventListener('message',event=>{
       if(this.peers.get(member.id)!==peer)return;
-      const now=Date.now();if(now-peer.lastMessage<25)return;peer.lastMessage=now;
+      const now=Date.now();
       if(typeof event.data!=='string'||event.data.length>1024){this.remove(peer,1008);return;}
-      try{const next=sanitizeInput(JSON.parse(event.data));next.jump=next.jump||peer.input.jump;peer.input=next;peer.last=now;}catch{this.remove(peer,1008);}
+      try{
+        const message=JSON.parse(event.data);
+        if(message?.type==='chat'){this.receiveChat(peer,message.text,now);return;}
+        if(now-peer.lastMessage<25)return;peer.lastMessage=now;
+        const next=sanitizeInput(message);next.jump=next.jump||peer.input.jump;peer.input=next;peer.last=now;
+      }catch{this.remove(peer,1008);}
     });
     ws.addEventListener('close',()=>this.remove(peer));ws.addEventListener('error',()=>this.remove(peer));
     if(!this.timer){this.lastTick=now;this.timer=setInterval(()=>this.tick(),50);}
     this.broadcast(peer,[]);
+    if(this.chat.length)this.sendChat(peer,{type:'chat',messages:this.chat});
     return new Response(null,{status:101,webSocket:client} as ResponseInit);
   }
-  private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size&&this.timer){clearInterval(this.timer);this.timer=null;}}
+  private remove(p:Peer,code=1000){if(this.peers.get(p.member.id)!==p)return;this.peers.delete(p.member.id);this.sim.leaveOnline(p.actor.id);try{p.ws.close(code);}catch{}if(!this.peers.size){this.chat=[];if(this.timer){clearInterval(this.timer);this.timer=null;}}}
   private async recheck(p:Peer){try{const r=await kgs(this.env,'verify',{token:p.token});if(r.member.id!==p.member.id||!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())throw Error('expired');if(p.member.name!==r.member.name)this.saveName(r.member);p.member=r.member;p.actor.displayName=r.member.name;p.expires=Date.parse(r.expiresAt);}catch{this.remove(p,4003);}}
   private snapshotBody(shots:unknown[]){
     return JSON.stringify({type:'snapshot',seq:this.seq,actors:this.sim.actors,crystals:this.sim.crystals,elapsed:this.sim.elapsed,killFeed:this.sim.killFeed,shots}).slice(0,-1);

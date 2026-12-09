@@ -39,7 +39,10 @@ describe('visual geometry',()=>{
   it('builds one continuous snow body while retaining three original hit spheres',()=>{
     const g=snowmanGeometry();g.computeBoundingBox();
     expect(g.boundingBox!.min.y).toBeCloseTo(0);expect(g.boundingBox!.max.y).toBeCloseTo(2.73);
-    expect(g.boundingBox!.max.x).toBeLessThan(.70);
+    expect(g.boundingBox!.max.x).toBeLessThan(.78);
+    const p=g.getAttribute('position');let groundRadius=0;
+    for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i))<1e-6)groundRadius=Math.max(groundRadius,Math.hypot(p.getX(i),p.getZ(i)));
+    expect(groundRadius).toBeCloseTo(.76,2);
     expect(SNOWBALLS.map(b=>[b.y,b.radius,b.head])).toEqual([[.65,.65,false],[1.62,.5,false],[2.38,.35,true]]);
     expect(g.getAttribute('position').count).toBeLessThan(900);
   });

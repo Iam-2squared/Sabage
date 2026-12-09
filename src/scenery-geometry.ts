@@ -55,17 +55,19 @@ export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:numbe
  * three spherical regions, with a subtle broadening near the settled base.
  * The collision model remains the original SNOWBALLS in simulation.ts. */
 export function snowmanGeometry():THREE.LatheGeometry{
-  const profile:THREE.Vector2[]=[];
+  const profile:THREE.Vector2[]=[new THREE.Vector2(0,0)];
   for(let i=0;i<=48;i++){
     const y=2.73*(.5-.5*Math.cos(Math.PI*i/48));
     const radii=SNOWBALLS.map(b=>Math.sqrt(Math.max(0,b.radius*b.radius-(y-b.y)**2)));
+    // Replace the lower ball with a wide, settled snow mound whose underside
+    // is flat on the ground. Upper lobes still follow the original silhouette.
+    radii[0]=.76*Math.pow(Math.max(0,1-(y/1.31)**2),.8);
     let r=Math.max(...radii);
     for(let j=0;j<radii.length-1;j++){
       const a=radii[j],b=radii[j+1];
       if(a>0&&b>0){const blend=Math.max(0,.15-Math.abs(a-b));r=Math.max(r,Math.max(a,b)+blend*blend/.6);}
     }
-    r+=.045*Math.exp(-(((y-.18)/.16)**2))*Math.min(1,y/.08);
-    profile.push(new THREE.Vector2(i===0||i===48?0:r,y));
+    profile.push(new THREE.Vector2(i===48?0:r,y));
   }
   return new THREE.LatheGeometry(profile,16);
 }
