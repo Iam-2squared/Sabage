@@ -8,9 +8,13 @@ describe('radar projection',()=>{
  const dots=radarDots(me,[me,front,right,behind,far,dead],0);
  expect(dots.map(d=>d.id)).toEqual([2,3,4,5]);
  expect(dots[0].x).toBe(90);expect(dots[0].y).toBeLessThan(78);
- expect(dots[1].x).toBeGreaterThan(90);expect(dots[2].rear).toBe(true);expect(dots[2].y).toBeGreaterThan(78);
- expect(dots[3].far).toBe(true);expect(dots[3].y).toBe(9);
+ expect(dots[1].x).toBeGreaterThan(90);expect(dots[2].rear).toBe(true);expect(dots[2].x).not.toBe(90);
+ expect(dots[3].far).toBe(true);expect(dots[3].y).toBe(10);
  expect(radarDots(me,[front],Math.PI/2)[0].x).toBeGreaterThan(90);
  expect(radarDots({...me,alive:false},[front],0)).toEqual([]);
+ for(let yaw=-Math.PI;yaw<=Math.PI;yaw+=.2)for(const dot of radarDots(me,[front,right,behind,far],yaw)){
+   expect(dot.y).toBeGreaterThanOrEqual(10);expect(dot.y).toBeLessThan(85);
+   expect(Math.abs(dot.x-90)+4).toBeLessThanOrEqual((85-dot.y)*82/80);
+ }
  });
 });

@@ -18,6 +18,12 @@ test.describe('online player presence',()=>{
     await expect(page.locator('#start')).toBeVisible();
     await page.locator('#start').tap();
     await expect(page.locator('#alive')).toHaveText('3');
+    const counter=(await page.locator('#players-toggle').boundingBox())!,exit=(await page.locator('#leave-online').boundingBox())!,ranking=(await page.locator('#kill-ranking').boundingBox())!,radar=(await page.locator('#enemy-radar').boundingBox())!;
+    expect(counter.x).toBeLessThanOrEqual(5);expect(counter.y).toBeLessThanOrEqual(5);
+    expect(exit.x).toBeGreaterThanOrEqual(counter.x+counter.width);expect(exit.y).toBeCloseTo(counter.y,0);
+    expect(exit.x+exit.width).toBeLessThan(radar.x);
+    expect(ranking.x+ranking.width).toBeGreaterThanOrEqual(839);
+    await expect(page.locator('.health-panel')).not.toContainText(/HP|SHIELD/);
     await page.locator('#players-toggle').tap();
     const panel=page.locator('#online-players'),list=page.locator('#online-player-list');
     await expect(panel).toBeVisible();
