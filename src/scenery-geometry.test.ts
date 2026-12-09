@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import * as THREE from 'three';
 import {solidSurface,snowmanGeometry,shelterWallGeometry,shelterRoofGeometry,glacierCliffs,snowGround,arenaArt,roofDetails,snowmanAccessories,snowmanGun,buildingDetails} from './scenery-geometry';
-import {Simulation,SNOWBALLS,rayObstacle,shelter} from './simulation';
+import {Simulation,SNOWBALLS,BODY_HEIGHT,rayObstacle,shelter} from './simulation';
 
 function area(g:THREE.BufferGeometry){
   const p=g.getAttribute('position');let sum=0;
@@ -74,22 +74,22 @@ describe('visual geometry',()=>{
   });
   it('batches the top hat, face, scarf, buttons, wooden arms and held gun into bounded meshes',()=>{
     const g=snowmanAccessories();g.computeBoundingBox();
-    expect(g.boundingBox!.max.y).toBeGreaterThan(3);
+    expect(g.boundingBox!.max.y).toBeGreaterThan(3.5);
     expect(g.boundingBox!.min.x).toBeLessThan(-1.1);
     expect(g.boundingBox!.max.x).toBeGreaterThan(.7);
     expect(g.getAttribute('position').count/3).toBeLessThan(4000);
     expect(g.getAttribute('color').count).toBe(g.getAttribute('position').count);
     const gun=snowmanGun();expect(gun.getAttribute('position').count/3).toBeLessThan(500);
   });
-  it('builds one continuous snow body while retaining three original hit spheres',()=>{
+  it('builds three visibly rounded snow lobes directly from the new hit spheres',()=>{
     const g=snowmanGeometry();g.computeBoundingBox();
-    expect(g.boundingBox!.min.y).toBeCloseTo(0);expect(g.boundingBox!.max.y).toBeCloseTo(2.73);
-    expect(g.boundingBox!.max.x).toBeLessThan(.78);
+    expect(g.boundingBox!.min.y).toBeCloseTo(0);expect(g.boundingBox!.max.y).toBeCloseTo(BODY_HEIGHT);
+    expect(g.boundingBox!.max.x).toBeCloseTo(SNOWBALLS[0].radius);
     const p=g.getAttribute('position');let groundRadius=0;
     for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i))<1e-6)groundRadius=Math.max(groundRadius,Math.hypot(p.getX(i),p.getZ(i)));
-    expect(groundRadius).toBeCloseTo(.76,2);
-    expect(SNOWBALLS.map(b=>[b.y,b.radius,b.head])).toEqual([[.65,.65,false],[1.62,.5,false],[2.38,.35,true]]);
-    expect(g.getAttribute('position').count).toBeLessThan(900);
+    expect(groundRadius).toBeCloseTo(Math.sqrt(SNOWBALLS[0].radius**2-SNOWBALLS[0].y**2),2);
+    expect(SNOWBALLS.map(b=>[b.y,b.radius,b.head])).toEqual([[.79,.87,false],[1.83,.57,false],[2.60,.43,true]]);
+    expect(g.getAttribute('position').count).toBeLessThan(1800);
   });
   it('leaves a real shelter doorway and covered interior with smooth roof',()=>{
     const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});

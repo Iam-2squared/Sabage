@@ -68,21 +68,26 @@ export function solidSurface(boxes:readonly Obstacle[],color:(o:Obstacle,i:numbe
  * three spherical regions, with a subtle broadening near the settled base.
  * The collision model remains the original SNOWBALLS in simulation.ts. */
 export function snowmanGeometry():THREE.LatheGeometry{
-  const profile:THREE.Vector2[]=[new THREE.Vector2(0,0)];
-  for(let i=0;i<=48;i++){
-    const y=2.73*(.5-.5*Math.cos(Math.PI*i/48));
-    const radii=SNOWBALLS.map(b=>Math.sqrt(Math.max(0,b.radius*b.radius-(y-b.y)**2)));
-    // Replace the lower ball with a wide, settled snow mound whose underside
-    // is flat on the ground. Upper lobes still follow the original silhouette.
-    radii[0]=.76*Math.pow(Math.max(0,1-(y/1.31)**2),.8);
-    let r=Math.max(...radii);
-    for(let j=0;j<radii.length-1;j++){
-      const a=radii[j],b=radii[j+1];
-      if(a>0&&b>0){const blend=Math.max(0,.15-Math.abs(a-b));r=Math.max(r,Math.max(a,b)+blend*blend/.6);}
+  // A rounded base and three visibly distinct snowballs. The shared hit
+  // spheres define the actual silhouette, not an unrelated tapered mound.
+  const top=SNOWBALLS[2].y+SNOWBALLS[2].radius;
+  const heights=new Set<number>([0,top]);
+  for(const ball of SNOWBALLS){
+    for(let i=0;i<=18;i++){
+      const y=ball.y-ball.radius*Math.cos(Math.PI*i/18);
+      if(y>0&&y<top)heights.add(y);
     }
-    profile.push(new THREE.Vector2(i===48?0:r,y));
   }
-  return new THREE.LatheGeometry(profile,16);
+  for(let i=0;i<SNOWBALLS.length-1;i++){
+    const a=SNOWBALLS[i],b=SNOWBALLS[i+1];
+    heights.add((b.y*b.y-a.y*a.y+a.radius*a.radius-b.radius*b.radius)/(2*(b.y-a.y)));
+  }
+  const profile=[new THREE.Vector2(0,0)];
+  for(const y of [...heights].sort((a,b)=>a-b)){
+    const r=Math.max(...SNOWBALLS.map(b=>Math.sqrt(Math.max(0,b.radius*b.radius-(y-b.y)**2))));
+    profile.push(new THREE.Vector2(y===top?0:r,y));
+  }
+  return new THREE.LatheGeometry(profile,24);
 }
 
 /** Rounded snow walls with the original 2.7m-wide open mouth. The square
@@ -344,25 +349,41 @@ export function snowmanAccessories():THREE.BufferGeometry{
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize()));
     g.translate(...from.add(to).multiplyScalar(.5).toArray());pieces.push({g,color:0x65452d});
   };
-  // Classic black top hat with a separate red band and slightly flared crown.
-  put(new THREE.CylinderGeometry(.43,.43,.07,16),0x20262d,0,2.63,0);
-  put(new THREE.CylinderGeometry(.25,.29,.40,16),0x242931,0,2.85,0);
-  put(new THREE.CylinderGeometry(.30,.30,.075,16),0x9b3130,0,2.69,0);
-  const scarf=new THREE.TorusGeometry(.32,.084,6,18);scarf.rotateX(Math.PI/2);put(scarf,0xb32f2d,0,2.07,0);
-  const tail=new THREE.BoxGeometry(.17,.39,.085);tail.rotateZ(-.18);put(tail,0xb32f2d,.19,1.88,-.35);
-  const fringe=new THREE.BoxGeometry(.19,.075,.10);fringe.rotateZ(-.18);put(fringe,0xd55545,.23,1.69,-.35);
-  for(const x of [-.115,.115])put(new THREE.SphereGeometry(.055,8,6),0x20262c,x,2.44,-.319);
-  const nose=new THREE.ConeGeometry(.071,.24,10);nose.rotateX(-Math.PI/2);put(nose,0xe18c38,0,2.35,-.44);
-  for(let i=0;i<5;i++){const x=(i-2)*.065;put(new THREE.SphereGeometry(.024,5,4),0x30333a,x,2.27+Math.abs(i-2)*.025,-.322);}
-  for(const [y,z] of [[1.76,-.48],[1.49,-.49],[.96,-.58],[.68,-.66],[.40,-.68]])put(new THREE.SphereGeometry(.065,8,5),0x292e35,0,y,z);
-  // The left branch is free; the right bends forward to the toy gun grip.
-  branch([-.40,1.72,0],[-.77,1.85,-.06],.052,.038);
-  branch([-.77,1.85,-.06],[-1.10,1.99,-.11],.038,.021);
-  branch([-1.02,1.96,-.10],[-1.12,2.16,-.10],.022,.009);
-  branch([-1.03,1.96,-.10],[-1.22,1.94,-.22],.022,.009);
-  branch([.40,1.72,0],[.77,1.79,-.13],.055,.036);
-  branch([.77,1.79,-.13],[.69,1.67,-.51],.036,.024);
-  branch([.69,1.67,-.51],[.61,1.76,-.58],.024,.012);
+  // Tall slightly flared black silk hat with the broad curved brim of a
+  // traditional snowman. The body and the head are already rounder.
+  const brim=new THREE.LatheGeometry([
+    new THREE.Vector2(0,0),new THREE.Vector2(.31,0),new THREE.Vector2(.47,-.04),
+    new THREE.Vector2(.52,-.01),new THREE.Vector2(.51,.035),new THREE.Vector2(.31,.065),new THREE.Vector2(0,.065)
+  ],24);put(brim,0x171b20,0,2.94,0);
+  put(new THREE.CylinderGeometry(.36,.29,.58,20),0x1c2027,0,3.25,0);
+  put(new THREE.CylinderGeometry(.308,.31,.085,20),0x30333a,0,3.015,0);
+  // A wide fabric collar at the actual neck and the hanging end beside the
+  // buttons, matching the classic red scarf silhouette.
+  const scarf=new THREE.CylinderGeometry(.365,.395,.22,20,1,true);put(scarf,0xb82827,0,2.23,0);
+  const tail=new THREE.BoxGeometry(.20,.55,.105);tail.rotateZ(-.20);put(tail,0xc6312d,.29,1.96,-.43);
+  const fringe=new THREE.BoxGeometry(.22,.085,.11);fringe.rotateZ(-.20);put(fringe,0xc6312d,.345,1.70,-.43);
+  const front=(y:number,x=0)=>{
+    const r=Math.max(...SNOWBALLS.map(b=>Math.sqrt(Math.max(0,b.radius*b.radius-(y-b.y)**2-x*x))));
+    return -r;
+  };
+  for(const x of [-.145,.145])put(new THREE.SphereGeometry(.076,10,7),0x1b2025,x,2.69,front(2.69,x)-.008);
+  const nose=new THREE.ConeGeometry(.083,.29,12);nose.rotateX(-Math.PI/2);put(nose,0xe98b32,0,2.57,front(2.57)-.115);
+  for(let i=0;i<5;i++){
+    const x=(i-2)*.072,y=2.47+Math.abs(i-2)*.027;
+    put(new THREE.SphereGeometry(.032,6,5),0x282b30,x,y,front(y,x)-.012);
+  }
+  for(const y of [1.99,1.76,1.53,1.09,.79,.49])put(new THREE.SphereGeometry(.084,9,6),0x20242a,0,y,front(y)-.025);
+  // Slim, branching wooden twigs: left extends out, right bends to hold the
+  // grip. No bulky human-like arm and no extra damageable limbs.
+  branch([-.49,1.94,0],[-.93,2.00,.015],.043,.027);
+  branch([-.93,2.00,.015],[-1.46,2.17,-.03],.027,.012);
+  branch([-1.25,2.10,-.02],[-1.38,2.35,-.02],.018,.008);
+  branch([-1.37,2.14,-.03],[-1.58,2.10,-.17],.016,.006);
+  branch([-1.11,2.06,0],[-1.31,1.93,-.07],.016,.006);
+  branch([.49,1.94,0],[.94,1.96,-.12],.043,.029);
+  branch([.94,1.96,-.12],[.80,1.69,-.49],.029,.017);
+  branch([.80,1.69,-.49],[.69,1.67,-.58],.017,.009);
+  branch([.80,1.69,-.49],[.79,1.84,-.58],.017,.007);
   return mergeColored(pieces);
 }
 function mergeColored(pieces:{g:THREE.BufferGeometry,color:number}[]):THREE.BufferGeometry{
@@ -404,9 +425,10 @@ export function buildingDetails():THREE.BufferGeometry{
         return new THREE.Vector3(p.x,h,p.z);
       };
       // Window frames stand within solid jambs; open centres remain open.
-      for(const center of [q*.22,q*.5,q*.78]){
-        for(const sign of [-1,1])beam(vec(center+sign*2.13,y+.08),vec(center+sign*2.13,y+3.9),.16,0x405869);
-        beam(vec(center-2.13,y+3.95),vec(center+2.13,y+3.95),.16,colors[index]);
+      for(const center of n===0?[q*.5]:[q*.22,q*.5,q*.78]){
+        const half=n===0?2.73:2.13;
+        for(const sign of [-1,1])beam(vec(center+sign*half,y+.08),vec(center+sign*half,y+3.9),.16,0x405869);
+        beam(vec(center-half,y+3.95),vec(center+half,y+3.95),.16,colors[index]);
       }
       // The two end piers get inset ribs and diagonal braces; no adornments
       // across doorways or within the stair flight.

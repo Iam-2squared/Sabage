@@ -19,3 +19,5 @@ Map 10: shared finite solids for three buildings, seven walkable stair flights, 
 Map 11 uses the same collision volumes for corner facilities and the lighthouse. Map 10 clients reload. Static batching, spatial grid, and existing movement/shot validation are preserved. No new dynamic physics or shadow passes. Actual device FPS remains unmeasured.
 
 Map 12: shared position-derived ladder at (60.8,-18), 6m/s, existing forward/back input; no extra network fields. At the top walk onto the balcony; to descend re-enter the hatch and move back. Static ladder visuals are merged, not collision bodies. Map 11 clients reload. Device frame pacing not yet measured.
+
+Map 14: client/server share revised hit spheres and movement hull (radius .74m, body height 3.03m); existing muzzle height 1.72m and damage unchanged. Visual hat and branches are not damageable. Name and damage labels move above hat. Map 13 clients reload; actual mobile FPS and visual fidelity remain unmeasured.
