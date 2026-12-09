@@ -53,7 +53,7 @@ export class PlayAnalytics{
     this.ctx.waitUntil(this.flush(now).catch(()=>{
       this.dirty=true;this.nextSync=Date.now()+RETRY_MS;
       console.warn('Sabage analytics sync failed; checkpoint retained');
-    }).finally(()=>{this.busy=false;}));
+    }).finally(()=>{this.busy=false;if(this.dirty)this.sync(Date.now());}));
   }
   private async flush(now:number){
     const s=this.ctx.storage.sql,db=this.db!;
