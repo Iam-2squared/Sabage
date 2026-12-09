@@ -217,30 +217,23 @@ export function arenaArt():THREE.BufferGeometry{
   const rect=(x:number,z:number,w:number,d:number,color:number,y=.016)=>{
     quad([x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2],color);
   };
-  const ribbon=(path:number[][],width:number,color:number,y:number)=>{
-    for(let i=1;i<path.length;i++){
-      const [x,z]=path[i-1],[u,v]=path[i],len=Math.hypot(u-x,v-z),dx=-(v-z)/len*width/2,dz=(u-x)/len*width/2;
-      quad([x-dx,y,z-dz],[x+dx,y,z+dz],[u+dx,y,v+dz],[u-dx,y,v-dz],color);
-    }
-  };
-  // A connected network of packed-snow service roads, not scattered props.
-  for(const sx of [-1,1])for(const sz of [-1,1]){
-    const road=[[sx*60,sz*53],[sx*47,sz*38],[sx*28,sz*21],[sx*15,sz*12]];
-    ribbon(road,7.6,0xa5b9c6,.013);
-    ribbon(road,6.4,0x839eaf,.014);
-    for(let i=1;i<road.length;i++){
-      const [x,z]=road[i-1],[u,v]=road[i],len=Math.hypot(u-x,v-z);
-      for(let j=2;j<len-1;j+=5){
-        const t=j/len,dx=(u-x)/len,dz=(v-z)/len,px=x+(u-x)*t,pz=z+(v-z)*t;
-        quad([px-dz*.12,.018,pz+dx*.12],[px+dz*.12,.018,pz-dx*.12],[px+dx*2+dz*.12,.018,pz+dz*2-dx*.12],[px+dx*2-dz*.12,.018,pz+dz*2+dx*.12],0xc9dce3);
-      }
-    }
+  // Orthogonal service loop and straight approaches. Tile the union of
+  // the rectangles exactly once: no crossed strips, overlapping joints,
+  // diagonal seams or floating road ends. River crossings are real bridges.
+  const roads=[[-70,70,-32,-26],[-70,70,26,32],
+    [-32,-26,-26,-5.5],[-32,-26,5.5,26],[26,32,-26,-5.5],[26,32,5.5,26],
+    [-73,-67,-54,-32],[64,70,-54,-32],[-73,-67,32,54],[67,73,32,54]];
+  const inner=roads.map(([x0,x1,z0,z1])=>[x0+.55,x1-.55,z0+.55,z1-.55]);
+  const xs=[...new Set([...roads,...inner].flatMap(r=>r.slice(0,2)))].sort((a,b)=>a-b);
+  const zs=[...new Set([...roads,...inner].flatMap(r=>r.slice(2)))].sort((a,b)=>a-b);
+  const contains=(r:number[],x:number,z:number)=>x>r[0]&&x<r[1]&&z>r[2]&&z<r[3];
+  for(let i=1;i<xs.length;i++)for(let j=1;j<zs.length;j++){
+    const x=(xs[i]+xs[i-1])/2,z=(zs[j]+zs[j-1])/2;
+    if(!roads.some(r=>contains(r,x,z)))continue;
+    rect(x,z,xs[i]-xs[i-1],zs[j]-zs[j-1],inner.some(r=>contains(r,x,z))?0xa7bdcb:0xc2d4df,.016);
   }
-  // Broad central landing plaza, exposed snow border and directional markings.
-  rect(0,10,26,12,0xa9bdc9,.013);rect(0,10,23,9,0x8ea8b9,.014);
-  for(const x of [-10,10])for(let i=0;i<5;i++)rect(x,6+i*2,.25,1.05,0xe3eef3,.018);
-  // Two real route entrances are highlighted with painted threshold strips.
-  for(const x of [-72,72])for(let i=0;i<5;i++)rect(x+(i-2)*.8,x<0?-28:32,.45,3.2,0xd0b36f,.019);
+  // Small directional markers only at the bridge approaches.
+  for(const x of [-29,29])for(const z of [-10,10])for(let i=0;i<3;i++)rect(x,z+(i-1)*.65,3.6,.20,0xdde8eb,.018);
   // Varied architectural panel bands and distinct accent colours, painted on
   // actual outer wall faces. No fake doors or panels across playable gaps.
   const accent=[0x3aa6bc,0x78a6bd,0xc49755,0x7d94c8];
@@ -267,10 +260,6 @@ export function arenaArt():THREE.BufferGeometry{
         quad(point(.5,y+.45),point(1.0,y+.45),point(2.0,y+3.4),point(1.5,y+3.4),accent[index]);
       }
     }
-    // Ground approach apron; striped loading thresholds are visible from sky.
-    const p=buildingPoint(site,37,16);
-    rect(p.x,p.z,5,11,0x9aafbc,.014);
-    for(let i=0;i<5;i++)rect(p.x,p.z+(i-2)*1.6,4,.35,accent[index],.018);
   });
   // Lighthouse circular helipad-like snow clearing, ring has no collision.
   const l=LIGHTHOUSE;
@@ -329,7 +318,7 @@ export function roofDetails():THREE.BufferGeometry{
     if(a!==g)a.dispose();g.dispose();
   };
   BUILDING_SITES.forEach((site,i)=>{
-    const q=buildingSize(3),y=4*STOREY_HEIGHT+1.9,pos=buildingPoint(site,q*.35,q*.35);
+    const q=buildingSize(3),y=4*STOREY_HEIGHT+1.9,plant=site.interior?q*.76:q*.35,pos=buildingPoint(site,plant,plant);
     // Rounded vent and curved exhaust terminal, confined to inaccessible
     // decorative equipment on the roof. No additional walkable surface.
     const vent=new THREE.CylinderGeometry(.7,.85,.5,10);vent.translate(pos.x,y+.23,pos.z);append(vent,0x435e74);
@@ -342,4 +331,98 @@ export function roofDetails():THREE.BufferGeometry{
   const beacon=new THREE.CylinderGeometry(.85,1.15,.65,12);beacon.translate(l.x,l.deck+5.5+.325,l.z);append(beacon,0xe1b96a);
   const cap=new THREE.ConeGeometry(1.2,.65,12);cap.translate(l.x,l.deck+6.15+.325,l.z);append(cap,0x3e5366);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.computeVertexNormals();g.computeBoundingSphere();return g;
+}
+
+/** All character detail is one vertex-colored instanced accessory mesh.
+ * Original snow body and collision regions remain unchanged. */
+export function snowmanAccessories():THREE.BufferGeometry{
+  const pieces:{g:THREE.BufferGeometry,color:number}[]=[];
+  const put=(g:THREE.BufferGeometry,color:number,x=0,y=0,z=0)=>{g.translate(x,y,z);pieces.push({g,color});};
+  const branch=(a:number[],b:number[],r1:number,r2:number)=>{
+    const from=new THREE.Vector3(...a),to=new THREE.Vector3(...b),delta=to.clone().sub(from);
+    const g=new THREE.CylinderGeometry(r2,r1,delta.length(),5);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize()));
+    g.translate(...from.add(to).multiplyScalar(.5).toArray());pieces.push({g,color:0x65452d});
+  };
+  // Classic black top hat with a separate red band and slightly flared crown.
+  put(new THREE.CylinderGeometry(.43,.43,.07,16),0x20262d,0,2.63,0);
+  put(new THREE.CylinderGeometry(.25,.29,.40,16),0x242931,0,2.85,0);
+  put(new THREE.CylinderGeometry(.30,.30,.075,16),0x9b3130,0,2.69,0);
+  const scarf=new THREE.TorusGeometry(.32,.084,6,18);scarf.rotateX(Math.PI/2);put(scarf,0xb32f2d,0,2.07,0);
+  const tail=new THREE.BoxGeometry(.17,.39,.085);tail.rotateZ(-.18);put(tail,0xb32f2d,.19,1.88,-.35);
+  const fringe=new THREE.BoxGeometry(.19,.075,.10);fringe.rotateZ(-.18);put(fringe,0xd55545,.23,1.69,-.35);
+  for(const x of [-.115,.115])put(new THREE.SphereGeometry(.055,8,6),0x20262c,x,2.44,-.319);
+  const nose=new THREE.ConeGeometry(.071,.24,10);nose.rotateX(-Math.PI/2);put(nose,0xe18c38,0,2.35,-.44);
+  for(let i=0;i<5;i++){const x=(i-2)*.065;put(new THREE.SphereGeometry(.024,5,4),0x30333a,x,2.27+Math.abs(i-2)*.025,-.322);}
+  for(const [y,z] of [[1.76,-.48],[1.49,-.49],[.96,-.58],[.68,-.66],[.40,-.68]])put(new THREE.SphereGeometry(.065,8,5),0x292e35,0,y,z);
+  // The left branch is free; the right bends forward to the toy gun grip.
+  branch([-.40,1.72,0],[-.77,1.85,-.06],.052,.038);
+  branch([-.77,1.85,-.06],[-1.10,1.99,-.11],.038,.021);
+  branch([-1.02,1.96,-.10],[-1.12,2.16,-.10],.022,.009);
+  branch([-1.03,1.96,-.10],[-1.22,1.94,-.22],.022,.009);
+  branch([.40,1.72,0],[.77,1.79,-.13],.055,.036);
+  branch([.77,1.79,-.13],[.69,1.67,-.51],.036,.024);
+  branch([.69,1.67,-.51],[.61,1.76,-.58],.024,.012);
+  return mergeColored(pieces);
+}
+function mergeColored(pieces:{g:THREE.BufferGeometry,color:number}[]):THREE.BufferGeometry{
+  const p:number[]=[],c:number[]=[],n:number[]=[];
+  for(const {g,color} of pieces){
+    const a=g.index?g.toNonIndexed():g,pos=a.getAttribute('position'),normal=a.getAttribute('normal'),t=new THREE.Color(color);
+    for(let i=0;i<pos.count;i++){p.push(pos.getX(i),pos.getY(i),pos.getZ(i));c.push(t.r,t.g,t.b);n.push(normal.getX(i),normal.getY(i),normal.getZ(i));}
+    if(a!==g)a.dispose();g.dispose();
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.computeBoundingSphere();return g;
+}
+export function snowmanGun():THREE.BufferGeometry{
+  const pieces:{g:THREE.BufferGeometry,color:number}[]=[];
+  const put=(g:THREE.BufferGeometry,color:number,x:number,y:number,z:number)=>{g.translate(x,y,z);pieces.push({g,color});};
+  put(new THREE.BoxGeometry(.16,.20,.58),0x354353,0,0,-.05);
+  put(new THREE.BoxGeometry(.14,.12,.25),0x7a8e9d,0,.10,-.18);
+  const barrel=new THREE.CylinderGeometry(.045,.052,.24,8);barrel.rotateX(Math.PI/2);put(barrel,0x24313b,0,.01,-.43);
+  put(new THREE.BoxGeometry(.10,.19,.13),0x664a34,0,-.14,.06);
+  return mergeColored(pieces);
+}
+
+/** Recessed panel reveals, shaped entry canopies and steel bracing. These
+ * are static render accents fitted to existing facade solids, not new
+ * gameplay cover or objects. Different silhouettes per facility. */
+export function buildingDetails():THREE.BufferGeometry{
+  const pieces:{g:THREE.BufferGeometry,color:number}[]=[];
+  const colors=[0x4b91a9,0x91bac9,0xb69360,0x7d8fb2];
+  const put=(g:THREE.BufferGeometry,color:number,x:number,y:number,z:number)=>{g.translate(x,y,z);pieces.push({g,color});};
+  const beam=(a:THREE.Vector3,b:THREE.Vector3,width:number,color:number)=>{
+    const delta=b.clone().sub(a),g=new THREE.BoxGeometry(width,delta.length(),width);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize()));g.translate(...a.clone().add(b).multiplyScalar(.5).toArray());pieces.push({g,color});
+  };
+  BUILDING_SITES.forEach((site,index)=>{
+    const other=site.axis==='x'?'z':'x';
+    for(let n=0;n<4;n++){
+      const q=buildingSize(n),y=n*STOREY_HEIGHT;
+      const vec=(along:number,h:number,depth=.29)=>{
+        const p=other==='x'?buildingPoint(site,q+depth,along):buildingPoint(site,along,q+depth);
+        return new THREE.Vector3(p.x,h,p.z);
+      };
+      // Window frames stand within solid jambs; open centres remain open.
+      for(const center of [q*.22,q*.5,q*.78]){
+        for(const sign of [-1,1])beam(vec(center+sign*2.13,y+.08),vec(center+sign*2.13,y+3.9),.16,0x405869);
+        beam(vec(center-2.13,y+3.95),vec(center+2.13,y+3.95),.16,colors[index]);
+      }
+      // The two end piers get inset ribs and diagonal braces; no adornments
+      // across doorways or within the stair flight.
+      for(const along of [1, q-1]){
+        beam(vec(along,y+.18,.30),vec(along,y+3.8,.30),.22,0x516d81);
+      }
+      if(index===0||index===2){
+        beam(vec(.48,y+.3,.31),vec(2.0,y+3.6,.31),.13,colors[index]);
+        beam(vec(q-.48,y+.3,.31),vec(q-2.0,y+3.6,.31),.13,colors[index]);
+      }
+      // Slender angled canopy above the window, confined to slab/header.
+      const p=vec(q*.5,y+4.08,.55);
+      const canopy=new THREE.BoxGeometry(other==='x'?.85:4.5,.16,other==='x'?4.5:.85);
+      if(other==='x')canopy.rotateZ(Math.sign(site.x)*.13);else canopy.rotateX(-Math.sign(site.z)*.13);
+      put(canopy,colors[index],p.x,p.y,p.z);
+    }
+  });
+  return mergeColored(pieces);
 }

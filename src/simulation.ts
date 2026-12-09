@@ -35,7 +35,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '12';
+export const ARENA_MAP_VERSION = '13';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -234,10 +234,10 @@ export function groundShelterSites(existing:readonly Obstacle[]):ShelterSite[]{
 
 export const STOREY_HEIGHT=4.2;
 export const BUILDING_SITES=[
-  {id:'command',x:-70,z:-70,width:32,depth:32,storeys:4,axis:'x',start:6.5,dir:1},
-  {id:'research',x:70,z:-70,width:32,depth:32,storeys:4,axis:'z',start:19,dir:-1},
-  {id:'warehouse',x:-70,z:70,width:32,depth:32,storeys:4,axis:'z',start:5,dir:1},
-  {id:'command',x:70,z:70,width:32,depth:32,storeys:4,axis:'x',start:18,dir:-1},
+  {id:'command',x:-70,z:-70,width:32,depth:32,storeys:4,axis:'x',start:6.5,dir:1,interior:true},
+  {id:'research',x:70,z:-70,width:32,depth:32,storeys:4,axis:'z',start:19,dir:-1,interior:false},
+  {id:'warehouse',x:-70,z:70,width:32,depth:32,storeys:4,axis:'z',start:5,dir:1,interior:false},
+  {id:'command',x:70,z:70,width:32,depth:32,storeys:4,axis:'x',start:18,dir:-1,interior:true},
 ] as const;
 export type BuildingSite=typeof BUILDING_SITES[number];
 export function buildingSize(level:number):number{return 32-3*level;}
@@ -250,7 +250,7 @@ export function stairPoint(site:BuildingSite,normal:number,along:number){
 export function buildingStairs(site:BuildingSite,level:number):Obstacle[]{
   const q=buildingSize(level),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
   const step=(along:number,length:number,top:number,width=3.4):Obstacle=>{
-    const {x,z}=stairPoint(site,q+1.9,along);
+    const {x,z}=stairPoint(site,site.interior?10:q+1.9,along);
     return {...part(x,z,site.axis==='x'?width:length,site.axis==='x'?length:width,Math.max(0,top-.35),top,'metal'),finish:'trim'};
   };
   if(level>0)out.push(step(site.start,1.6,y,3.8));
@@ -285,16 +285,35 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     const other=site.axis==='x'?'z':'x';
     gaps(other,q,[q*.22,q*.5,q*.78],2,y,top);
     for(const along of [q*.22,q*.78])if(n>0)face(other,q,along,4,.5,y,y+1,'metal','trim');
-    add(q/2,q/2,q,q,top-.35,top,'metal',n===3?'roof':'balcony');
+    const finish=n===3?'roof':'balcony';
+    if(!site.interior)add(q/2,q/2,q,q,top-.35,top,'metal',finish);
+    else{
+      // Interior stairwell: four slabs enclose a true aperture, not a fake
+      // hole drawn on a solid floor. Landing remains at the finished height.
+      const lo=Math.min(site.start-.6*site.dir,site.start+site.dir*9.5);
+      const hi=Math.max(site.start-.6*site.dir,site.start+site.dir*9.5);
+      const slab=(u0:number,u1:number,v0:number,v1:number)=>{
+        if(site.axis==='x')add((u0+u1)/2,(v0+v1)/2,u1-u0,v1-v0,top-.35,top,'metal',finish);
+        else add((v0+v1)/2,(u0+u1)/2,v1-v0,u1-u0,top-.35,top,'metal',finish);
+      };
+      slab(0,7.7,0,q);slab(12.3,q,0,q);slab(7.7,12.3,0,lo);slab(7.7,12.3,hi,q);
+      // Interior partitions and waist-high workstation cover away from the
+      // stair core and the open corridor at normal=5.
+      if(n<3){
+        face(site.axis,q-3,q*.5,3.0,.65,y,y+1.25,'metal','accent');
+        face(site.axis,q-4,q*.77,2.4,.65,y,y+1.10,'concrete','trim');
+      }
+    }
     face(other,q+1.25,q/2,q,2.5,top-.35,top,'metal','balcony');
     face(other,q+2.4,q/2,q,.2,top,top+.9,'metal','trim');
     for(const along of [1,q-1])face(other,q+.25,along,.65,.65,y,top,'metal','accent');
-    add(q*.42,q*.42,1,1,y,y+1.15,'concrete','trim');
+    if(!site.interior)add(q*.42,q*.42,1,1,y,y+1.15,'concrete','trim');
     out.push(...buildingStairs(site,n));
   }
   const q=buildingSize(3),y=4*STOREY_HEIGHT;
-  add(q*.35,q*.35,4,3,y,y+1.6,'metal','accent');
-  add(q*.35,q*.35,3.4,2.4,y+1.6,y+1.9,'metal','roof');
+  const plant=site.interior?q*.76:q*.35;
+  add(plant,plant,4,3,y,y+1.6,'metal','accent');
+  add(plant,plant,3.4,2.4,y+1.6,y+1.9,'metal','roof');
   return out;
 }
 export const LIGHTHOUSE={x:58,z:-18,deck:28.8,shaftHalf:4.8,ladderX:60.8,ladderZ:-18} as const;

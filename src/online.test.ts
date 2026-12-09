@@ -36,7 +36,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('12');
+    expect(ARENA_MAP_VERSION).toBe('13');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<2.73&&circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -95,28 +95,29 @@ describe('four corner forts and lighthouse',()=>{
       expect(parts.every(o=>s.obstacles.some(p=>JSON.stringify(p)===JSON.stringify(o)))).toBe(true);
       for(let n=0;n<4;n++){
         const q=buildingSize(n),y=n*STOREY_HEIGHT;
-        const eye={...stairPoint(b,q-4,b.start),y:y+1.72};
+        const eye={...stairPoint(b,b.interior?5:q-4,b.start),y:y+1.72};
         expect(Math.min(...parts.map(p=>rayObstacle(eye,{x:0,y:1,z:0},p)))).toBeCloseTo(STOREY_HEIGHT-.35-1.72);
-        expect(parts.some(p=>p.width===q&&p.depth===q&&p.height===(n+1)*STOREY_HEIGHT)).toBe(true);
+        expect(parts.some(p=>p.height===(n+1)*STOREY_HEIGHT&&p.bottom===p.height-.35&&p.width>=7)).toBe(true);
       }
       expect(parts.some(p=>p.finish==='balcony')).toBe(true);
     }
   });
   it('walks all sixteen flights from ground to each roof in the real map',()=>{
     const s=new Simulation(7,true),p=s.joinOnline();s.crystals=[];
+    expect(BUILDING_SITES.filter(b=>b.interior)).toHaveLength(2);
     for(const b of BUILDING_SITES){
-      const start=stairPoint(b,buildingSize(0)+1.9,b.start);
+      const start=stairPoint(b,b.interior?10:buildingSize(0)+1.9,b.start);
       Object.assign(p,{...start,y:0,vy:0});
       for(let n=0;n<b.storeys;n++){
         for(const step of buildingStairs(b,n))walk(s,p,step.x,step.z);
         expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
         const end=b.start+b.dir*11.1;
-        const inside=stairPoint(b,buildingSize(n)-4,end);
+        const inside=stairPoint(b,b.interior?5:buildingSize(n)-4,end);
         walk(s,p,inside.x,inside.z);
         expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
         if(n+1<b.storeys){
           const next=buildingStairs(b,n+1)[0];
-          const via=stairPoint(b,buildingSize(n+1)-2,b.start);
+          const via=stairPoint(b,b.interior?5:buildingSize(n+1)-2,b.start);
           walk(s,p,via.x,via.z);walk(s,p,next.x,next.z);
         }
         expect(s.isGrounded(p)).toBe(true);

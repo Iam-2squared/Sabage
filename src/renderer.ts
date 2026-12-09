@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
-import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails } from './scenery-geometry';
+import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
 type Tracer = { line: THREE.Line; life: number };
@@ -68,17 +68,14 @@ export class GameRenderer {
   private readonly offset = new THREE.Vector3();
   private readonly observer: ResizeObserver;
   private readonly snowGeometry = snowmanGeometry();
-  private readonly scarfGeometry = new THREE.TorusGeometry(0.32, 0.065, 4, 12);
-  private readonly eyeGeometry = new THREE.SphereGeometry(0.045, 5, 4);
-  private readonly gunGeometry = new THREE.BoxGeometry(0.14, 0.14, 0.7);
+  private readonly accessoryGeometry = snowmanAccessories();
+  private readonly gunGeometry = snowmanGun();
   private readonly snowTexture=surfaceTexture('snow');
   private readonly iceTexture=surfaceTexture('ice');
   private readonly groundTexture=surfaceTexture('ground');
   private readonly industrialTexture=surfaceTexture('industrial');
   private readonly snow = new THREE.MeshLambertMaterial({ color: 0xf2faf7,map:this.snowTexture });
-  private readonly playerAccent = new THREE.MeshLambertMaterial({ color: 0x69edcf });
-  private readonly enemyAccent = new THREE.MeshLambertMaterial({ color: 0xf07c68 });
-  private readonly charcoal = new THREE.MeshLambertMaterial({ color: 0x233d47 });
+  private readonly accessoryMaterial = new THREE.MeshLambertMaterial({vertexColors:true});
   private readonly shadowGeometry = new THREE.CircleGeometry(0.82, 16);
   private readonly shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x234651, transparent: true, opacity: 0.15, depthWrite: false });
 
@@ -144,30 +141,20 @@ export class GameRenderer {
     this.boundaryWall.position.y = 4.5;
     this.scene.add(this.boundaryWall);
     this.disposables.push(boundaryGeometry, boundaryMaterial, wallGeometry, wallMaterial,
-      this.snowGeometry, this.scarfGeometry, this.eyeGeometry, this.gunGeometry, this.snow, this.playerAccent, this.enemyAccent, this.charcoal, this.shadowGeometry, this.shadowMaterial);
+      this.snowGeometry, this.accessoryGeometry, this.gunGeometry, this.snow, this.accessoryMaterial, this.shadowGeometry, this.shadowMaterial);
     this.disposables.push(this.crystalGeometry, this.crystalMaterial);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.container);
     this.resize();
   }
 
-  private createActor(isPlayer: boolean): THREE.Group {
+  private createActor(_isPlayer: boolean): THREE.Group {
     const group = new THREE.Group();
     group.add(new THREE.Mesh(this.snowGeometry, this.snow));
-    const accent = isPlayer ? this.playerAccent : this.enemyAccent;
-    const scarf = new THREE.Mesh(this.scarfGeometry, accent);
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = 2.07;
-    group.add(scarf);
-    // A simple band and two eyes keep the three spherical hit regions legible.
-    for (const x of [-0.105, 0.105]) {
-      const eye = new THREE.Mesh(this.eyeGeometry, this.charcoal);
-      eye.position.set(x, 2.42, -0.32);
-      group.add(eye);
-    }
-    const gun = new THREE.Mesh(this.gunGeometry, this.charcoal);
-    gun.position.set(0.38, 1.65, -0.54);
-    gun.name = 'gun';
+    group.add(new THREE.Mesh(this.accessoryGeometry,this.accessoryMaterial));
+    const gun = new THREE.Mesh(this.gunGeometry,this.accessoryMaterial);
+    gun.position.set(.69,1.76,-.54);
+    gun.name='gun';
     group.add(gun);
     const shadow = new THREE.Mesh(this.shadowGeometry, this.shadowMaterial);
     shadow.rotation.x = -Math.PI / 2;
@@ -245,7 +232,9 @@ export class GameRenderer {
     if(sim.online){
       const art=new THREE.Mesh(arenaArt(),new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}));art.name='arena-art';this.scenery.add(art);
       const signs=facilitySigns();const signMesh=new THREE.Mesh(signs.geometry,new THREE.MeshBasicMaterial({map:signs.texture,side:THREE.DoubleSide}));signMesh.name='arena-facility-signs';this.scenery.add(signMesh);
-      this.scenery.add(new THREE.Mesh(roofDetails(),new THREE.MeshLambertMaterial({vertexColors:true})));
+      const detailMaterial=new THREE.MeshLambertMaterial({vertexColors:true});
+      this.scenery.add(new THREE.Mesh(roofDetails(),detailMaterial));
+      this.scenery.add(new THREE.Mesh(buildingDetails(),detailMaterial.clone()));
       const terrain=snowGround();
       // Macro variation is vertex colour, not a large downloaded texture.
       const ground=new THREE.Mesh(terrain,new THREE.MeshLambertMaterial({vertexColors:true,map:this.groundTexture}));
