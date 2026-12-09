@@ -142,7 +142,15 @@ describe('second-tier industrial parkour',()=>{
       const dx=[0,1,0,-1][site.facing],dz=[1,0,-1,0][site.facing];
       Object.assign(p,{x:site.x+dx*7,z:site.z+dz*7,y:site.y,vy:0});
       expect(s.isGrounded(p)).toBe(true);
-      hop(site.x,site.z,site.y);
+      for(const sign of [-1,1]){
+        const tx=site.x+(sign===1?dx*7:0),tz=site.z+(sign===1?dz*7:0);
+        for(let i=0;i<40&&Math.hypot(tx-p.x,tz-p.z)>.01;i++){
+          const mx=tx-p.x,mz=tz-p.z,scale=Math.max(.28,Math.hypot(mx,mz));
+          s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,moveX:mx/scale,moveZ:-mz/scale}]]));
+          expect(p.y).toBeCloseTo(site.y);
+        }
+        expect(p.x).toBeCloseTo(tx,1);expect(p.z).toBeCloseTo(tz,1);expect(s.isGrounded(p)).toBe(true);
+      }
     }
   });
   it('provides open-door shelters on every level with solid roof and rear cover',()=>{

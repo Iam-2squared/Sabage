@@ -192,7 +192,12 @@ export function shelter(site:ShelterSite):Obstacle[]{
     const turns=[[dx,dz], [dz,-dx], [-dx,-dz], [-dz,dx]][facing];
     out.push(part(x+turns[0],z+turns[1],facing%2?d:w,facing%2?w:d,y+lo,y+hi,'shelter'));
   }
-  if(y>0)block(0,0,7.2,7.2,-.55,0);
+  if(y>0){
+    block(0,0,7.2,7.2,-.55,0);
+    // A narrow continuous entry bridge makes the shelter reachable on foot.
+    // Jumping into the stepped roof would otherwise mantle onto its top.
+    block(0,4.7,2.7,3.0,-.55,0);
+  }
   block(0,-2.8,5.6,.7,0,3.45);
   for(const sign of [-1,1]){
     block(sign*2.8,0,.7,5.6,0,3.45);
