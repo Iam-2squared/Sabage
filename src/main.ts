@@ -7,6 +7,7 @@ import { Simulation, IDLE_INPUT, type Actor, type KillEvent } from './simulation
 import { Radar } from './radar';
 import { DamageLabels } from './damage-labels';
 import { NameLabels } from './name-labels';
+import { OnlinePresentation } from './presentation';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Screen = 'start' | 'battle' | 'result';
@@ -20,6 +21,7 @@ function boot() {
   const online = !import.meta.env.DEV || new URLSearchParams(location.search).has('online');
   const client = online ? new OnlineClient() : null;
   let simulation = new Simulation();
+  const presentation=new OnlinePresentation();
   let lastSnapshot = 0, nextSend=0;
   let connecting=false;
   let ranking:RankingEntry[]=[];
@@ -83,7 +85,7 @@ function boot() {
 
   function setScreen(next: Screen) {
     screen = next;
-    resetSpectating();renderKillFeed([]);
+    presentation.reset();resetSpectating();renderKillFeed([]);
     damageLabels.clear();nameLabels.clear();
     for (const name of ['start', 'battle', 'result']) element(`${name}-screen`).hidden = next !== name;
     controls.setEnabled(next === 'battle');
@@ -234,16 +236,18 @@ function boot() {
       if(!client&&simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped);
       if(client){
         const snap=client.snapshot;
-        if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
+        if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;presentation.accept(simulation.actors,snap.elapsed,client.snapshotReceivedAt);ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
         if(simulation.actors.length)updateSpectating();
         if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped});}
         if(simulation.actors.length){
           const hits=client.drainHits();
-          if(!observing){damageLabels.add(hits,simulation.player.id);radar.update(simulation.player,simulation.actors,controls.yaw);}
+          const visual=presentation.sample(simulation,simulation.player.id,now,dt,observing?{...IDLE_INPUT,yaw:simulation.player.yaw}:{...IDLE_INPUT,moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:controls.pitch,sprint:controls.sprint});
+          const self=visual.actors[0]??simulation.player;
+          if(!observing){damageLabels.add(hits,self.id);radar.update(self,visual.actors,controls.yaw);}
           element('scope-mask').hidden=observing||!controls.scoped;element('battle-screen').classList.toggle('scoped',!observing&&controls.scoped);
-          const target=observing?followTarget??simulation.player:undefined;
-          renderer.render(simulation,target?.yaw??viewYaw(),target?-0.12:viewPitch(),dt,observing||reducedMotion.matches?0:recoil,!observing&&controls.scoped,target);
-          if(!observing){nameLabels.update(simulation.actors,simulation.player.id,controls.scoped,a=>renderer.projectName(simulation,a));damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));}
+          const target=observing?visual.actors.find(a=>a.id===followTarget?.id)??followTarget??self:undefined;
+          renderer.render(simulation,target?.yaw??viewYaw(),target?-0.12:viewPitch(),dt,observing||reducedMotion.matches?0:recoil,!observing&&controls.scoped,target,visual.actors,visual.elapsed);
+          if(!observing){nameLabels.update(visual.actors,self.id,controls.scoped,a=>renderer.projectName(simulation,a));damageLabels.update(dt,visual.actors,p=>renderer.projectHead(p));}
           simulation.shots=[];
         }
         requestAnimationFrame(frame);return;
