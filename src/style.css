@@ -166,3 +166,11 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 }
 @media(orientation:landscape) and (max-width:680px){.presence{gap:3px}#players-toggle{padding:5px 6px;gap:4px}#view-toggle{min-width:32px;padding:0 4px}#leave-online{min-width:36px;padding:0 4px}}
 @media(orientation:portrait){.presence{gap:3px}#view-toggle{min-width:32px}#kill-feed{max-height:none}}
+
+/* Maintain a real gap between SCOPE and FIRE, including iPhone landscape
+   safe-area offsets. FIRE and JUMP stay exactly where they were. */
+#scope{right:calc(max(43px,env(safe-area-inset-right)) + 100px + 18px)}
+@media(max-height:380px){#scope{right:calc(max(28px,env(safe-area-inset-right)) + 86px + 18px)}}
+#view-toggle{width:38px;flex:0 0 38px;touch-action:none;backdrop-filter:none}
+#view-toggle:active{transform:none}
+@media(orientation:portrait),(orientation:landscape) and (max-width:680px){#view-toggle{width:32px;flex-basis:32px}}
