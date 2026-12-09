@@ -295,8 +295,11 @@ describe('online collision broad phase',()=>{
       const all=s.obstacles.filter(o=>circleTouchesObstacle(x,z,.63,o));
       const nearby=s.nearbyObstacles(x,z);
       expect(nearby.filter(o=>circleTouchesObstacle(x,z,.63,o))).toEqual(all);
-      p.x=x;p.z=z;p.y=100;
-      expect(s.supportHeight(p)).toBe(Math.max(0,...all.map(o=>o.height)));
+      p.x=x;p.z=z;
+      for(const y of [0,16,40,100,260]){
+        p.y=y;
+        expect(s.supportHeight(p)).toBe(Math.max(0,...all.filter(o=>o.height<=y+.001).map(o=>o.height)));
+      }
       candidates+=nearby.length;queries++;
     }
     expect(candidates/queries).toBeLessThan(s.obstacles.length/10);
