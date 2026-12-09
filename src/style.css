@@ -92,3 +92,6 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 @media(max-width:780px){#kill-ranking{width:clamp(100px,18vw,150px)}#kill-feed{width:clamp(108px,20vw,158px);padding:6px;font-size:10px}#kill-feed-list li{min-height:14px}#kill-feed-list li:nth-child(n+4){display:none}}
 @media(orientation:landscape) and (max-width:900px){#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{left:38%;width:clamp(68px,13vw,116px)}}
 @media(orientation:portrait){.combat-panels{flex-direction:column-reverse;align-items:flex-end;gap:5px}#kill-feed{width:clamp(118px,32vw,160px)}#kill-ranking{width:clamp(118px,32vw,160px)}#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{left:43%;width:72px}}
+
+/* Offline mode has no combat panels; do not reserve flex space for an empty group. */
+.combat-panels:has(>section[hidden]+section[hidden]){display:none}
