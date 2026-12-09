@@ -176,8 +176,8 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 @media(orientation:portrait),(orientation:landscape) and (max-width:680px){#view-toggle{width:32px;flex-basis:32px}}
 
 /* Illustrated lobby — separate from the live 3D scene and battle HUD. */
-#start-screen{background:#102c34 url('/lobby-art.svg') center/cover no-repeat;isolation:isolate}
-#start-screen:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#071b2de8 0%,#0b25359e 46%,#0b25351a 100%);z-index:-1}
+#start-screen{background:#102c34 url('/lobby-key-art.jpg') center/cover no-repeat;isolation:isolate}
+#start-screen:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#071b2db8 0%,#0b253552 46%,#0b253500 75%);z-index:-1}
 #start-screen .masthead{top:max(20px,env(safe-area-inset-top));left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right))}
 #start-screen .start-content{top:50%;left:26%;width:min(46%,500px);text-align:left}
 #start-screen h1{margin:0 0 22px;font-size:clamp(52px,10vw,124px);letter-spacing:-.085em;text-shadow:0 4px 24px #071b2d88}
@@ -205,8 +205,8 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 .auth-required #start-screen:before,.auth-pending #start-screen:before{display:none}
 .auth-required #start-screen h1,.auth-pending #start-screen h1{font-size:clamp(48px,12vw,88px);margin:12px 0 16px}
 @media(orientation:portrait){
- #start-screen{background-position:65% center}
- #start-screen:before{background:linear-gradient(180deg,#071b2d33 0%,#0b253570 30%,#071b2de6 77%,#071b2df5)}
+ #start-screen{background-position:83% center}
+ #start-screen:before{background:linear-gradient(180deg,#071b2d22 0%,#0b25356b 32%,#071b2dbb 77%,#071b2de0)}
  #start-screen .start-content{left:50%;top:43%;width:min(86%,340px);text-align:center}
  #start-screen h1{font-size:clamp(56px,15vw,108px)}
  #start-screen #signed-in,#start-screen #start{margin-left:auto;margin-right:auto}
