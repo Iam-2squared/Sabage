@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, type Actor } from './simulation';
+import { Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, type Actor } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
@@ -106,6 +106,7 @@ export class GameRenderer {
     gridMaterial.transparent = true;
     gridMaterial.opacity = 0.23;
     grid.position.y = 0.002;
+    grid.name='offline-grid';
     this.scene.add(grid);
     this.disposables.push(grid.geometry, gridMaterial);
 
@@ -197,12 +198,15 @@ export class GameRenderer {
       }
       this.scenery.remove(child);
     }
+    const grid=this.scene.getObjectByName('offline-grid');if(grid)grid.visible=!sim.online;
+    if(this.scene.fog instanceof THREE.Fog){this.scene.fog.near=sim.online?105:82;this.scene.fog.far=sim.online?340:185;}
+    this.camera.far=sim.online?420:300;this.camera.updateProjectionMatrix();
     // Exterior-only static meshes eliminate overlapping coplanar wall faces.
     // Retain the same collision boxes and one draw per material.
     const colors = [0x5d8186, 0x708b8b, 0x476d78];
     const ice=sim.obstacles.filter(o=>o.kind==='ice');
     const cover=sim.obstacles.filter(o=>o.kind!=='ice'&&!isArtificial(o));
-    const manufactured=sim.obstacles.filter(o=>isArtificial(o)&&(o.kind!=='shelter'||o.height<=(o.bottom??0)+.56&&[16,28,40].includes(o.height)));
+    const manufactured=sim.obstacles.filter(o=>isArtificial(o)&&(o.kind!=='shelter'||o.height<=(o.bottom??0)+.56&&(TIER_HEIGHTS as readonly number[]).includes(o.height)));
     const pose=new THREE.Object3D();
     const boxes=new THREE.Mesh(solidSurface(cover,(o,i)=>o.kind==='floating'?(o.width>6?0x57bbd5:0x71b3cf):o.kind==='terrace'?(o.height>=8?0x537d92:0x7095a3):o.height>=4.4?0x3d6473:o.height<=1.1?0x87a6a4:colors[i%colors.length]),new THREE.MeshLambertMaterial({vertexColors:true,map:this.iceTexture}));
     const capBoxes=cover.map(o=>({...o,width:o.width+.06,depth:o.depth+.06,bottom:o.height-.015,height:o.height+.105}));
@@ -223,6 +227,20 @@ export class GameRenderer {
         walls.setMatrixAt(i,pose.matrix);domes.setMatrixAt(i,pose.matrix);
       });
       for(const mesh of [walls,domes]){mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();this.scenery.add(mesh);}
+    }
+    if(sim.online){
+      // One static, opaque ice ribbon marks the frozen river; collision remains
+      // the same flat ground. No reflection pass, animation or transparency.
+      const points:number[]=[],indices:number[]=[],uv:number[]=[];
+      for(let i=0;i<=24;i++){
+        const x=-86+i*172/24,z=2*Math.sin(x*.055);
+        points.push(x,.012,z-3.7,x,.012,z+3.7);uv.push(i*.5,0,i*.5,1);
+        if(i<24){const j=i*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);}
+      }
+      const ribbon=new THREE.BufferGeometry();
+      ribbon.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+      ribbon.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));ribbon.setIndex(indices);ribbon.computeVertexNormals();
+      this.scenery.add(new THREE.Mesh(ribbon,new THREE.MeshLambertMaterial({color:0x99cde2,map:this.iceTexture})));
     }
     if(ice.length){
       const iceMaterial=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,map:this.iceTexture});
