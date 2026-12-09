@@ -26,26 +26,25 @@
       <section id="battle-screen" class="screen" hidden aria-label="バトル">
         <div id="look-pad" aria-label="右側の視点操作エリア"></div>
         <div id="scope-mask" hidden aria-hidden="true"><div class="scope-ring"></div></div>
-        <svg id="enemy-radar" viewBox="0 0 180 96" role="img" aria-label="敵の位置レーダー">
-          <path d="M12 78 A78 78 0 0 1 168 78 L168 94 H12 Z" fill="#102c34" fill-opacity=".76" stroke="#c6e6e2" stroke-opacity=".55"/>
-          <path d="M44 78 A46 46 0 0 1 136 78 M67 78 A23 23 0 0 1 113 78 M12 78H168 M90 0V69" fill="none" stroke="#b4d2d7" stroke-opacity=".25" stroke-width="1"/>
-          <path d="M90 5L86 12H94Z" fill="#d4e8e5" fill-opacity=".8"/>
+        <svg id="enemy-radar" viewBox="0 0 180 90" role="img" aria-label="敵の位置レーダー">
+          <path d="M8 5H172L90 85Z" fill="#102c34" fill-opacity=".76" stroke="#c6e6e2" stroke-opacity=".55"/>
+          <path d="M49 45H131 M69.5 65H110.5 M90 5V85" fill="none" stroke="#b4d2d7" stroke-opacity=".25" stroke-width="1"/>
           <g id="radar-dots"></g>
-          <circle cx="90" cy="78" r="4.3" fill="#77f0db" stroke="#103941" stroke-width="1"/>
+          <circle cx="90" cy="85" r="4.3" fill="#77f0db" stroke="#103941" stroke-width="1"/>
         </svg>
         <header class="battle-header">
-          <div id="presence" class="presence"><button type="button" id="players-toggle" class="alive-panel" aria-controls="online-players" aria-expanded="false" disabled><span id="player-label" class="mini-label">PLAYERS</span><strong id="alive">20</strong><span id="online-label" class="bot-label">ONLINE</span></button><section id="online-players" hidden aria-label="接続中のプレイヤー"><h2>ONLINE PLAYERS</h2><ul id="online-player-list"></ul><div id="online-player-pages" hidden><button type="button" id="players-prev" aria-label="前のページ">‹</button><span id="players-page"></span><button type="button" id="players-next" aria-label="次のページ">›</button></div></section></div>
+          <div id="presence" class="presence"><button type="button" id="players-toggle" class="alive-panel" aria-controls="online-players" aria-expanded="false" disabled><span id="player-label" class="mini-label">PLAYERS</span><strong id="alive">20</strong><span id="online-label" class="bot-label">ONLINE</span></button><button id="leave-online" hidden class="text-button" type="button">EXIT</button><section id="online-players" hidden aria-label="接続中のプレイヤー"><h2>ONLINE PLAYERS</h2><ul id="online-player-list"></ul><div id="online-player-pages" hidden><button type="button" id="players-prev" aria-label="前のページ">‹</button><span id="players-page"></span><button type="button" id="players-next" aria-label="次のページ">›</button></div></section></div>
           <div class="zone-panel" id="legacy-zone"><span class="zone-icon">⌖</span><div><span id="zone-label" class="mini-label">TOTAL KILLS</span><strong id="zone-time">0</strong><span id="kill-name" class="mini-label"></span></div></div>
           <div class="combat-panels"><section id="kill-feed" hidden aria-label="キルフィード"><h2>KILL FEED</h2><ol id="kill-feed-list" aria-live="polite"></ol></section>
           <section id="kill-ranking" hidden aria-label="累計キルランキング"><h2>KILL RANKING</h2><ol id="ranking-list"></ol><p id="ranking-own"></p></section></div>
         </header>
         <div id="respawn-message" hidden>RESPAWNING...</div>
-        <section id="killcam" hidden aria-label="キルカメラ"><div class="killcam-caption"><span>KILL CAM</span><strong id="killcam-name"></strong><small id="killcam-countdown"></small></div><button type="button" id="killcam-skip">SKIP ›</button></section><button id="leave-online" hidden class="text-button" type="button">EXIT</button>
+        <section id="killcam" hidden aria-label="キルカメラ"><div class="killcam-caption"><span>KILL CAM</span><strong id="killcam-name"></strong><small id="killcam-countdown"></small></div><button type="button" id="killcam-skip">SKIP ›</button></section>
         <div id="zone-warning" hidden>安全地帯の外です <span>中心へ移動</span></div>
         <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div id="hit" aria-live="polite"></div>
         <div id="damage-vignette" aria-hidden="true"></div>
-        <div class="health-panel"><div><span class="mini-label">HP</span><strong id="hp">100</strong></div><div class="health-track"><div id="health-fill"></div></div><div class="shield-label"><span class="mini-label">SHIELD</span><strong id="shield">0</strong></div><div class="health-track shield-track"><div id="shield-fill"></div></div></div>
+        <div class="health-panel"><div class="health-track shield-track" aria-label="シールド"><div id="shield-fill"></div><strong id="shield" aria-label="シールド残量">0</strong></div><div class="health-track" aria-label="体力"><div id="health-fill"></div><strong id="hp" aria-label="体力残量">100</strong></div></div>
         <div id="player-names" aria-hidden="true"></div>
         <div id="damage-numbers" aria-hidden="true"></div>
         <button id="scope" class="control small-control" aria-label="スコープ切替" aria-pressed="false"><span>⌖</span><small>SCOPE</small></button>

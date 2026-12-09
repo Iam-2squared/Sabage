@@ -114,3 +114,27 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 #online-player-pages button{width:44px;height:28px;border-radius:3px;background:#d7eddf20;touch-action:manipulation;font-size:19px;line-height:1}
 #online-player-pages button:disabled{opacity:.3;cursor:default}
 @media(orientation:landscape) and (max-height:380px){#online-players{padding:5px 8px}#online-player-list li{min-height:17px}#online-player-pages button{height:24px}}
+
+/* Compact combat HUD: keep the right-hand scope/jump anchor positions. */
+.battle-header{top:max(4px,env(safe-area-inset-top));left:max(4px,env(safe-area-inset-left));right:max(4px,env(safe-area-inset-right))}
+.presence{display:flex;align-items:stretch;gap:5px}
+#players-toggle{padding:7px 9px;gap:6px}
+#players-toggle strong{font-size:25px}
+#players-toggle .bot-label{padding-left:6px}
+#leave-online{position:static;transform:none;bottom:auto;left:auto;display:flex;align-items:center;justify-content:center;min-width:42px;padding:0 7px;margin:0;border:1px solid #d7eddf30;touch-action:manipulation;font-size:10px}
+#online-players{min-width:0;width:max(170px,100%);max-width:min(230px,65vw)}
+#enemy-radar{top:max(4px,env(safe-area-inset-top));width:clamp(76px,15vw,132px)}
+#kill-ranking{width:clamp(112px,21vw,188px);margin:0}
+.combat-panels{gap:5px}
+.fire-control{width:100px;height:100px;right:max(43px,env(safe-area-inset-right))}
+.fire-symbol{font-size:44px;line-height:46px}
+.health-panel{left:50%;top:auto;bottom:max(4px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(250px,38vw);padding:0;background:none;border-radius:0;filter:none;display:grid;gap:3px;pointer-events:none}
+.health-panel>.health-track,.health-panel>div:first-child{position:relative;display:block;margin:0;height:17px;overflow:hidden;border:1px solid #e2f6ed55;border-radius:2px;background:#10242bdc}
+.health-panel .health-track strong,.health-panel>div:first-child strong{position:absolute;left:7px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:800;color:#fff;line-height:1;text-shadow:0 1px 2px #102c34;font-variant-numeric:tabular-nums}
+#health-fill{background:#70d94b}
+#shield-fill{background:#438ff0}
+@keyframes compact-hp-shake{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 4px))}50%{transform:translateX(calc(-50% + 4px))}75%{transform:translateX(calc(-50% - 2px))}}
+.health-panel.damage-shake{animation-name:compact-hp-shake}
+@media(max-height:380px){.fire-control{width:86px;height:86px;right:max(28px,env(safe-area-inset-right))}.fire-symbol{font-size:40px;line-height:42px}.health-panel>.health-track,.health-panel>div:first-child{height:15px}}
+@media(orientation:landscape) and (max-width:900px){#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{left:50%;width:clamp(76px,15vw,132px)}.combat-panels{flex-direction:column-reverse;align-items:flex-end}#kill-feed{max-height:24vh}}
+@media(orientation:portrait){#enemy-radar{width:64px;top:52px}#battle-screen:has(#kill-feed:not([hidden])) #enemy-radar{left:50%;width:64px}.health-panel{bottom:max(28px,env(safe-area-inset-bottom));width:min(210px,48vw)}#kill-ranking{width:clamp(95px,29vw,145px)}}

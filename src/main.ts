@@ -200,7 +200,7 @@ function boot() {
     element('shield-fill').style.width = `${player.shield}%`;
     if (player.shield > oldShield) audio.play('pickup');
     element('health-fill').style.width = `${Math.max(0, player.hp)}%`;
-    element('health-fill').style.background = player.hp < 30 ? '#ff8c8c' : 'var(--acid)';
+    element('health-fill').style.background = player.hp < 30 ? '#f06458' : '#70d94b';
     element('fire').dataset.shotsFired = String(player.shotsFired);
     element('scope-mask').hidden = !controls.scoped;
     element('battle-screen').classList.toggle('scoped', controls.scoped);

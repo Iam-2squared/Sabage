@@ -75,6 +75,11 @@ test.describe('mobile landscape', () => {
       expect(joy.x + joy.width, `${width}x${height}: joystick stays left`).toBeLessThan(width / 2);
       expect(jump.x).toBeGreaterThan(width / 2);
       expect(jump.y).toBeGreaterThanOrEqual(fire.y + fire.height);
+      expect(fire.width).toBe(height<=380?86:100);
+      const scope=(await page.locator('#scope').boundingBox())!;
+      expect(scope.x+scope.width).toBeLessThanOrEqual(fire.x);
+      expect(hp.x+hp.width/2).toBeCloseTo(width/2,0);
+      expect(hp.y+hp.height).toBeGreaterThanOrEqual(height-8);
       await expect(page.locator('#sprint')).toHaveCount(0);
       expect(fire.x, `${width}x${height}: fire stays right`).toBeGreaterThan(width / 2);
       for (const selector of ['#fire', '#jump', '.alive-panel', '.zone-panel']) {
@@ -182,7 +187,7 @@ test.describe('mobile landscape', () => {
     await expect.poll(height).toBe(0);
   });
 
-  test('crystal pickup updates shield below HP and actual recoil moves the character', async ({ page, context }) => {
+  test('crystal pickup updates shield above HP and actual recoil moves the character', async ({ page, context }) => {
     await start(page, true); await isolateControls(page);
     await page.evaluate(() => { const {simulation:s}=(window as any).__SABAGE__; s.crystals=[{id:999,x:s.player.x,z:s.player.z}]; });
     await expect(page.locator('#shield')).toHaveText('10');
@@ -190,7 +195,7 @@ test.describe('mobile landscape', () => {
     await expect(page.locator('#shield-fill')).toHaveCSS('width', /px/);
     const hp=(await page.locator('#health-fill').boundingBox())!;
     const shield=(await page.locator('#shield-fill').boundingBox())!;
-    expect(shield.y).toBeGreaterThan(hp.y);
+    expect(shield.y).toBeLessThan(hp.y);
     const before=await state(page);
     const cdp=await context.newCDPSession(page), fire=await center(page,'#fire');
     await touch(cdp,'touchStart',[{id:1,...fire}]);
