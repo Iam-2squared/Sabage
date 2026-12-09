@@ -36,9 +36,11 @@
         <header class="battle-header">
           <div class="alive-panel"><span id="player-label" class="mini-label">PLAYERS</span><strong id="alive">20</strong><span id="online-label" class="bot-label">ONLINE</span></div>
           <div class="zone-panel" id="legacy-zone"><span class="zone-icon">⌖</span><div><span id="zone-label" class="mini-label">TOTAL KILLS</span><strong id="zone-time">0</strong><span id="kill-name" class="mini-label"></span></div></div>
-          <section id="kill-ranking" hidden aria-label="累計キルランキング"><h2>KILL RANKING</h2><ol id="ranking-list"></ol><p id="ranking-own"></p></section>
+          <div class="combat-panels"><section id="kill-feed" hidden aria-label="キルフィード"><h2>KILL FEED</h2><ol id="kill-feed-list" aria-live="polite"></ol></section>
+          <section id="kill-ranking" hidden aria-label="累計キルランキング"><h2>KILL RANKING</h2><ol id="ranking-list"></ol><p id="ranking-own"></p></section></div>
         </header>
-        <div id="respawn-message" hidden>RESPAWNING...</div><button id="leave-online" hidden class="text-button" type="button">EXIT</button>
+        <div id="respawn-message" hidden>RESPAWNING...</div>
+        <section id="killcam" hidden aria-label="キルカメラ"><div class="killcam-caption"><span>KILL CAM</span><strong id="killcam-name"></strong><small id="killcam-countdown"></small></div><button type="button" id="killcam-skip">SKIP ›</button></section><button id="leave-online" hidden class="text-button" type="button">EXIT</button>
         <div id="zone-warning" hidden>安全地帯の外です <span>中心へ移動</span></div>
         <div id="crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div id="hit" aria-live="polite"></div>

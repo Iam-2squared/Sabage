@@ -1,7 +1,7 @@
-import { ARENA_MAP_VERSION, type Actor, type Crystal, type Shot, type PlayerInput } from './simulation';
+import { ARENA_MAP_VERSION, type Actor, type Crystal, type Shot, type PlayerInput, type KillEvent } from './simulation';
 type Member={name:string};
 export type RankingEntry={rank:number;name:string;kills:number;self:boolean};
-type Snapshot={ranking:RankingEntry[];seq:number;self:number;actors:Actor[];crystals:Crystal[];shots:Shot[];elapsed:number};
+type Snapshot={killFeed?:KillEvent[];ranking:RankingEntry[];seq:number;self:number;actors:Actor[];crystals:Crystal[];shots:Shot[];elapsed:number};
 export class OnlineClient{
   member:Member|null=null; snapshot:Snapshot|null=null; onDisconnect:()=>void=()=>{};
   private ws:WebSocket|null=null;

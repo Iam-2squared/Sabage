@@ -213,7 +213,7 @@ export class GameRenderer {
     return distance;
   }
 
-  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false): void {
+  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false, follow?:Actor): void {
     if (sim !== this.previousSimulation) {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
@@ -258,7 +258,7 @@ export class GameRenderer {
     this.boundaryWall.scale.set(Math.max(sim.safeRadius, 0.01), 1, Math.max(sim.safeRadius, 0.01));
 
     const player = sim.player;
-    this.updateCamera(sim, yaw, pitch, scoped);
+    this.updateCamera(sim, yaw, pitch, scoped, follow);
 
     for (const tracer of this.tracers) {
       tracer.life -= dt;
@@ -295,8 +295,8 @@ export class GameRenderer {
   }
 
   /** Camera-only update so aiming never needs a second WebGL draw. */
-  updateCamera(sim: Simulation, yaw: number, pitch: number, scoped = false): void {
-    const player = sim.player;
+  updateCamera(sim: Simulation, yaw: number, pitch: number, scoped = false, follow?:Actor): void {
+    const player = follow ?? sim.player;
     this.direction.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const fov = scoped ? 30 : 66;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }

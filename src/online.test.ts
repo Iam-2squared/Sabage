@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP} from './simulation';
+import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP} from './simulation';
 describe('continuous online arena',()=>{
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -9,6 +9,8 @@ describe('continuous online arena',()=>{
     for(let i=0;i<6;i++)s.stepOnline(0.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));
     expect(a.kills).toBe(8);expect(b.alive).toBe(false);expect(s.result).toBeNull();
     for(let i=0;i<20;i++)s.stepOnline(0.1,new Map());
+    expect(b.alive).toBe(false);
+    for(let i=0;i<40;i++)s.stepOnline(0.1,new Map());
     expect(b.alive).toBe(true);expect(b.hp).toBe(100);expect(b.shield).toBe(0);
     expect(Math.hypot(b.x,b.z+5)).toBeGreaterThan(1);
     for(let i=0;i<1900;i++)s.stepOnline(0.1,new Map());
@@ -134,5 +136,40 @@ describe('floating ice parkour',()=>{
     expect(p.y).toBe(0);expect(p.hp).toBe(73);expect(p.shield).toBe(40);
     p.y=50;p.x=84;p.z=84;s.move(p,50,50,true);
     expect(Math.max(p.x,p.z)).toBeLessThanOrEqual(ONLINE_HALF_SIZE-.63+1e-8);
+  });
+});
+
+describe('authoritative kill feed and skipable kill camera',()=>{
+  function lethal(){
+    const s=new Simulation(4,true),a=s.joinOnline(),b=s.joinOnline();
+    s.obstacles=[];s.crystals=[];a.displayName='Killer';b.displayName='Victim';a.x=a.y=a.z=0;b.x=b.y=0;b.z=-5;b.hp=26;
+    for(let i=0;i<10&&b.alive;i++)s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));
+    expect(b.alive).toBe(false);return {s,a,b};
+  }
+  it('emits exactly one named event and waits five simulation seconds before automatic respawn',()=>{
+    const {s,a,b}=lethal(),death=b.death!;
+    expect(death.event).toMatchObject({killerId:a.id,victimId:b.id,killerName:'Killer',victimName:'Victim'});
+    expect(death.respawnAt-death.event.at).toBeCloseTo(KILLCAM_SECONDS);
+    expect(s.killFeed).toEqual([death.event]);expect(a.kills).toBe(1);
+    for(let i=0;i<49;i++)s.stepOnline(.1,new Map([[b.id,{...IDLE_INPUT,moveZ:1,shoot:true}]]));
+    expect(b.alive).toBe(false);expect(b.shotsFired).toBe(0);expect(s.killFeed).toHaveLength(1);
+    for(let i=0;i<3;i++)s.stepOnline(.1,new Map());
+    expect(b.alive).toBe(true);expect(b.death).toBeUndefined();
+    for(let i=0;i<Math.ceil(KILL_FEED_SECONDS*10);i++)s.stepOnline(.1,new Map());
+    expect(s.killFeed).toEqual([]);
+  });
+  it('only the dead victim can skip their current death; stale or other player requests do not respawn them',()=>{
+    const {s,a,b}=lethal(),id=b.death!.event.id;
+    s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,skipDeathId:id}],[b.id,{...IDLE_INPUT,skipDeathId:id+1}]]));
+    expect(b.alive).toBe(false);
+    s.stepOnline(.1,new Map([[b.id,{...IDLE_INPUT,skipDeathId:id,shoot:true}]]));
+    expect(b.alive).toBe(true);expect(b.death).toBeUndefined();expect(b.shotsFired).toBe(0);expect(a.kills).toBe(1);
+  });
+  it('preserves killer name and permits skip if the killer disconnects',()=>{
+    const {s,a,b}=lethal(),id=b.death!.event.id;
+    s.leaveOnline(a.id);
+    expect(b.death?.event.killerName).toBe('Killer');expect(s.killFeed[0].killerId).toBe(a.id);
+    s.stepOnline(.1,new Map([[b.id,{...IDLE_INPUT,skipDeathId:id}]]));
+    expect(b.alive).toBe(true);
   });
 });
