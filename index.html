@@ -14,14 +14,17 @@
       <section id="start-screen" class="screen">
         <div class="masthead"><span class="wordmark">S /</span><span>SNOW. SHOOT. SURVIVE.</span><span id="version">V2.0</span></div>
         <div class="start-content">
-          <p class="eyebrow"><span class="status-dot"></span> ONLINE FREE FOR ALL</p>
           <h1>Sabage<span class="title-dot">.</span></h1>
-          <p class="tagline">いつでも参戦、何度でも復活。</p>
           <form id="kgs-login" hidden autocomplete="off"><label>期生コード<select id="cohort" required><option value="202511">11期生（202511）</option><option value="202612">12期生（202612）</option></select></label><label>出席番号<select id="attendance" required><option value="">選択してください</option></select></label><label>PIN<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" required maxlength="4" autocomplete="current-password"></label><button class="primary" type="submit">KGS LOGIN <span aria-hidden="true">↗</span></button></form><p id="login-message" role="status" aria-live="polite">ログイン状態を確認中…</p><div id="signed-in" hidden><span id="account-name"></span><button id="logout" class="text-button" type="button">ログアウト</button></div>
-          <button id="start" class="primary" hidden>START <span aria-hidden="true">↗</span></button>
+          <button id="start" class="primary" hidden><span class="launch-text">START</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg></button>
           <p class="match-note">オンライン / 終了時間なし</p>
         </div>
-        <div class="start-footer"><span><b>左</b> スティックで移動・外周でダッシュ</span><span><b>右</b> 視点・射撃・スコープ・ジャンプ</span><span class="desktop-note">PC : WASD 移動 / SHIFT ダッシュ / SPACE ジャンプ / マウス 視点 / 左クリック 射撃 / 右クリック スコープ / ESC カーソル解除</span></div>
+        <aside id="lobby-presence" hidden aria-label="現在の対戦接続者">
+          <div class="lobby-presence-heading"><span><i></i> ONLINE PLAYERS</span><strong id="lobby-count">—</strong></div>
+          <p id="lobby-status" role="status">取得中…</p>
+          <ul id="lobby-names"></ul>
+          <div id="lobby-pages" hidden><button id="lobby-prev" type="button" aria-label="前のページ">‹</button><span id="lobby-page"></span><button id="lobby-next" type="button" aria-label="次のページ">›</button></div>
+        </aside>
       </section>
       <section id="battle-screen" class="screen" hidden aria-label="バトル">
         <div id="look-pad" aria-label="右側の視点操作エリア"></div>
@@ -56,7 +59,6 @@
       <section id="result-screen" class="screen" hidden aria-label="試合結果">
         <div class="result-content"><p id="result-eyebrow" class="eyebrow">MATCH COMPLETE</p><h2 id="result-title">VICTORY</h2><p id="result-jp">最後のひと玉。</p><div class="rank"><span>順位</span><strong id="rank">#1</strong><span>/ 20</span></div><button id="rematch" class="primary">再戦 <span aria-hidden="true">↗</span></button><button id="back" class="text-button">タイトルへ戻る</button></div>
       </section>
-      <div class="orientation-hint">横画面でプレイすると操作しやすくなります ↻</div>
       <div id="fatal" hidden role="alert"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>

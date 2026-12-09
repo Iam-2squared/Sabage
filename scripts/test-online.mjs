@@ -57,13 +57,17 @@ async function until(check,label){
 const idle={moveX:0,moveZ:0,yaw:0,pitch:0,shoot:false,sprint:false,jump:false,scoped:true};
 try{
   assert.equal((await dispatch('/api/session')).status,401);
+  assert.equal((await dispatch('/api/presence')).status,401);
   assert.equal((await dispatch('/api/arena?map=6',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
   assert.equal((await dispatch('/api/login',{method:'POST',headers:{...headers,Origin:'https://other.test'},body:'{}'})).status,403);
   const c1=await login(1),c2=await login(2);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,200);
   assert.equal((await dispatch('/api/arena?map=5',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,409);
+  assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:[]});
   const a=await join(c1),b=await join(c2);
   await until(()=>a.snap?.actors.length===2&&b.snap?.actors.length===2,'shared presence');
+  const presence=await dispatch('/api/presence',{headers:{Cookie:c1}});assert.equal(presence.status,200);assert.equal(presence.headers.get('Cache-Control'),'no-store');assert.deepEqual((await presence.json()).names.sort(),['Test 1','Test 2']);
+  assert.equal((await dispatch('/api/presence',{headers:{Cookie:c1,'Sec-Fetch-Site':'cross-site'}})).status,403);
   assert.notEqual(a.snap.self,b.snap.self);
   assert.deepEqual(a.snap.killFeed,[]);assert.deepEqual(b.snap.killFeed,[]);
   for(const c of [a,b]){assert.equal(c.snap.actors.find(x=>x.id===a.snap.self).displayName,'Test 1');assert.equal(c.snap.actors.find(x=>x.id===b.snap.self).displayName,'Test 2');}
@@ -82,6 +86,7 @@ try{
   await until(()=>b.snap.actors.find(x=>x.id===a.snap.self)?.shotsFired>before,'remote shot replication');
   a.ws.send(JSON.stringify(idle));b.ws.close();
   await until(()=>a.snap.actors.length===1,'disconnect count');
+  assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:['Test 1']});
   assert.equal(a.snap.ranking.length,2,'offline users retain ranking');
   a.ws.close();
   const again=await join(c1);await until(()=>again.snap?.actors.length===1,'reconnect');

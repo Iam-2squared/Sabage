@@ -5,6 +5,8 @@ test.describe('online player presence',()=>{
   test('shows only connected authenticated display names and updates without firing',async({page})=>{
     const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/api/session',route=>route.fulfill({json:{member:{name:'Me'}}}));
+    let lobbyRequests=0;
+    await page.route('**/api/presence',route=>{lobbyRequests++;return route.fulfill({json:{names:['雪 <b>Lobby</b>','Another player']}});});
     const actor=(id:number,name:string,alive=true)=>({id,displayName:name,isPlayer:id===1,x:id*3,y:0,z:0,vy:0,yaw:0,hp:100,shield:0,shotsFired:0,kills:0,alive});
     let seq=0;
     let send:(actors:ReturnType<typeof actor>[])=>void=()=>{};
@@ -16,7 +18,17 @@ test.describe('online player presence',()=>{
     });
     await page.goto('/?online');
     await expect(page.locator('#start')).toBeVisible();
+    await expect(page.locator('#account-name')).toHaveText('Me');
+    await expect(page.locator('#lobby-count')).toHaveText('2');
+    await expect(page.locator('#lobby-names')).toContainText('雪 <b>Lobby</b>');
+    await expect(page.locator('#lobby-names b')).toHaveCount(0);
+    await expect(page.locator('#start-screen .eyebrow,#start-screen .tagline,.start-footer,.orientation-hint')).toHaveCount(0);
+    await expect(page.locator('#world canvas')).toBeHidden();
+    await expect(page.locator('#start-screen')).toHaveCSS('background-image',/lobby-art/);
+    expect(lobbyRequests).toBe(1);
     await page.locator('#start').tap();
+    await expect(page.locator('#lobby-presence')).toBeHidden();
+    await expect(page.locator('#world canvas')).toBeVisible();
     await expect(page.locator('#alive')).toHaveText('3');
     const counter=(await page.locator('#players-toggle').boundingBox())!,exit=(await page.locator('#leave-online').boundingBox())!,ranking=(await page.locator('#kill-ranking').boundingBox())!,radar=(await page.locator('#enemy-radar').boundingBox())!;
     const view=(await page.locator('#view-toggle').boundingBox())!;

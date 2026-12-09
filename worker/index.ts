@@ -44,6 +44,14 @@ export default {async fetch(req:Request,env:Env):Promise<Response>{
     if(!t)return json({error:'login required'},401);
     if(p==='/api/logout'&&req.method==='POST'){await kgs(env,'logout',{token:t});return json({ok:true},200,{'Set-Cookie':sessionCookie('',0)});}
     if(p==='/api/session'&&req.method==='GET'){const r=await kgs(env,'verify',{token:t});if(!validMember(r.member))return json({error:'identity'},401);return json({member:{name:r.member.name}});}
+    // Same authenticated audience as the in-game presence list; never exposes
+    // account IDs, session tokens, positions, or offline KGS members.
+    if(p==='/api/presence'&&req.method==='GET'){
+      if(req.headers.get('Sec-Fetch-Site')==='cross-site')return json({error:'forbidden'},403);
+      const r=await kgs(env,'verify',{token:t});
+      if(!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())return json({error:'identity'},401);
+      return env.ARENA.get(env.ARENA.idFromName('arena-v2')).fetch(new Request('https://arena.internal/presence'));
+    }
     if(p==='/api/arena'&&req.headers.get('Upgrade')?.toLowerCase()==='websocket'){
       if(url.searchParams.get('map')!==ARENA_MAP_VERSION)return json({error:'reload required'},409);
       const r=await kgs(env,'verify',{token:t});if(!validMember(r.member)||!Number.isFinite(Date.parse(r.expiresAt))||Date.parse(r.expiresAt)<=Date.now())return json({error:'identity'},401);
@@ -66,6 +74,9 @@ export class Arena extends DurableObject<Env>{
   private saveName(member:Member){this.ctx.storage.sql.exec('INSERT INTO player_names(member,name) VALUES(?,?) ON CONFLICT(member) DO UPDATE SET name=excluded.name',member.id,member.name);this.refreshRanking();}
   constructor(ctx:DurableObjectState,env:Env){super(ctx,env);ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS totals (member TEXT PRIMARY KEY, kills INTEGER NOT NULL)');ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS player_names (member TEXT PRIMARY KEY,name TEXT NOT NULL)');this.refreshRanking();}
   async fetch(req:Request):Promise<Response>{
+    if(new URL(req.url).pathname==='/presence'&&req.method==='GET'){
+      const now=Date.now();return json({names:[...this.peers.values()].filter(p=>p.expires>now&&p.ws.readyState===WebSocket.OPEN).map(p=>p.member.name)});
+    }
     if(new URL(req.url).pathname!=='/connect'||req.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({error:'not found'},404);
     const member={id:req.headers.get('x-member-id')??'',name:decodeURIComponent(req.headers.get('x-member-name')??'')};
     const t=req.headers.get('x-token')??'',expires=Date.parse(req.headers.get('x-expires')??'');
