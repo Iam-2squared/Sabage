@@ -15,3 +15,5 @@ Map 8 — GLACIER SKY VAULT initial iteration: 172m square, six ground districts
 Map 9: additional shared terrain and island collision boxes; map 8 clients must reload. Static cliff facade above 5m is decorative and recedes outside the playable boundary; actual collision boxes remain authoritative. Device FPS and visual comparison are not yet measured.
 
 Map 10: shared finite solids for three buildings, seven walkable stair flights, real windows and roofs. Map 9 clients must reload. Static merged meshes and existing spatial collision grid remain; no new dynamic objects. The larger collision count is bounded by a 560-obstacle regression limit (formerly 450); actual device frame pacing requires measurement.
+
+Map 11 uses the same collision volumes for corner facilities and the lighthouse. Map 10 clients reload. Static batching, spatial grid, and existing movement/shot validation are preserved. No new dynamic physics or shadow passes. Actual device FPS remains unmeasured.

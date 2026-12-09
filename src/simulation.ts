@@ -1,7 +1,7 @@
 import { ARC_DROP, arcPoint, arcIntervals, arcSphere, groundDistance } from './arc';
 /** The shared simulation owns all gameplay and hit validation. */
 export interface Vec3 { x: number; y: number; z: number }
-export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; finish?: 'command' | 'research' | 'warehouse' | 'trim' | 'roof'; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
+export interface Obstacle { x: number; z: number; width: number; depth: number; height: number; bottom?: number; finish?: 'command' | 'research' | 'warehouse' | 'trim' | 'roof' | 'beacon' | 'beaconBand' | 'lantern'; kind?: 'ice' | 'terrace' | 'dense' | 'floating' | 'concrete' | 'metal' | 'container' | 'beam' | 'platform' | 'shelter' }
 export interface Crystal { id: number; x: number; z: number }
 export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
@@ -35,7 +35,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '10';
+export const ARENA_MAP_VERSION = '11';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -234,58 +234,95 @@ export function groundShelterSites(existing:readonly Obstacle[]):ShelterSite[]{
 
 export const STOREY_HEIGHT=4.2;
 export const BUILDING_SITES=[
-  {id:'command',x:0,z:-17,width:24,depth:16,storeys:3},
-  {id:'research',x:38,z:-45,width:18,depth:18,storeys:2},
-  {id:'warehouse',x:43,z:55,width:20,depth:18,storeys:2},
+  {id:'command',x:-70,z:-70,width:32,depth:32,storeys:4},
+  {id:'research',x:70,z:-70,width:32,depth:32,storeys:4},
+  {id:'warehouse',x:-70,z:70,width:32,depth:32,storeys:4},
+  {id:'command',x:70,z:70,width:32,depth:32,storeys:4},
 ] as const;
 export type BuildingSite=typeof BUILDING_SITES[number];
-/** Real exterior stairs and open interiors; the same finite solids are used
- * by rendering, movement, camera and projectile tests. No elevators or new physics.
- * Flights alternate sides; each upper landing opens directly onto its floor. */
+/** One straight stair flight on the inward facade per floor. Flights stack
+ * with constant 4.2m vertical separation and connect to two separate doors. */
 export function buildingStairs(site:BuildingSite,level:number):Obstacle[]{
-  const side=level%2===0?-1:1,dir=level%2===0?1:-1;
-  const x=site.x+side*(site.width/2+1.9),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
-  const step=(z:number,d:number,top:number,w=3.4):Obstacle=>({...part(x,site.z+dir*z,w,d,Math.max(0,top-.35),top,'metal'),finish:'trim'});
-  if(level>0)out.push(step(-6.5,3.6,y,3.8));
+  const x=site.x-Math.sign(site.x)*(site.width/2+1.9),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
+  const step=(z:number,d:number,top:number,w=3.4):Obstacle=>({...part(x,site.z+z,w,d,Math.max(0,top-.35),top,'metal'),finish:'trim'});
+  if(level>0)out.push(step(-6.5,1.6,y,3.8));
   for(let i=0;i<6;i++)out.push(step(-5+i*1.4,1.4,y+(i+1)*.7));
   out.push(step(4.6,3.8,y+STOREY_HEIGHT,3.8));
   return out;
 }
 export function largeBuilding(site:BuildingSite):Obstacle[]{
   const out:Obstacle[]=[],{x,z,width:w,depth:d,storeys}=site;
+  const sx=Math.sign(x),sz=Math.sign(z);
   const add=(dx:number,dz:number,width:number,depth:number,lo:number,hi:number,kind:'concrete'|'metal',finish:Obstacle['finish']=site.id)=>out.push({...part(x+dx,z+dz,width,depth,lo,hi,kind),finish});
+  // Outer facades physically touch the glacier at +/-86. All openings face
+  // the arena; no inaccessible stair outside the boundary.
+  add(sx*(w/2-.25),0,.5,d,0,storeys*STOREY_HEIGHT,'concrete');
+  add(0,sz*(d/2-.25),w-.5,.5,0,storeys*STOREY_HEIGHT,'concrete');
+  // Full-height piers and columns: one solid each instead of four stacked boxes.
+  for(const [lo,hi] of [[-16,-8.6],[-4.4,2.5],[6.7,16]])add(-sx*w/2,(lo+hi)/2,.5,hi-lo,0,storeys*STOREY_HEIGHT,'concrete');
+  for(const [lo,hi] of [[-16,-12],[-4,4],[12,16]])add((lo+hi)/2,-sz*d/2,hi-lo,.5,0,storeys*STOREY_HEIGHT,'concrete');
+  for(const dx of [-8,8])add(dx,0,.8,.8,0,storeys*STOREY_HEIGHT,'metal','trim');
   for(let level=0;level<storeys;level++){
     const y=level*STOREY_HEIGHT,top=(level+1)*STOREY_HEIGHT;
-    // The long walls have one genuine door per side, aligned with the
-    // alternating stair landings. Door lintels leave full player headroom.
-    const door=level%2===0?-5.2:5.2,halfDoor=2.1;
-    for(const side of [-1,1]){
-      const left=door-halfDoor+d/2,right=d/2-door-halfDoor;
-      if(left>.01)add(side*w/2,-d/2+left/2,.5,left,y,top,'concrete');
-      if(right>.01)add(side*w/2,door+halfDoor+right/2,.5,right,y,top,'concrete');
-      add(side*w/2,door,.5,halfDoor*2,y+3.9,top,'metal','trim');
+    // Inward x facade: two wide doorways, aligned with lower/upper landings.
+    for(const door of [-6.5,4.6])add(-sx*w/2,door,.5,4.2,y+3.9,top,'metal','trim');
+    // Inward z facade: two broad window bays or ground entrances.
+    for(const dx of [-8,8]){
+      add(dx,-sz*d/2,8,.5,y+3.35,top,'metal','trim');
+      if(level>0)add(dx,-sz*d/2,8,.5,y,y+1.05,'metal','trim');
     }
-    // Broad front/back openings: ground entrances, real upper-floor windows.
-    // Side posts and a continuous contrasting lintel give a clear facade rhythm.
-    const opening=site.id==='warehouse'?7:site.id==='command'?6:5;
-    for(const side of [-1,1]){
-      const pier=(w-opening)/2;
-      for(const sign of [-1,1])add(sign*(opening/2+pier/2),side*d/2,pier+.25,.5,y,top,'concrete');
-      add(0,side*d/2,opening,.5,y+3.35,top,'metal','trim');
-      if(level>0)add(0,side*d/2,opening,.5,y,y+1.05,'metal','trim');
-    }
-    // Full walkable slab. Stairs stay outside, so no internal head collisions.
-    add(0,0,w+.5,d+.5,top-.35,top,'metal',level===storeys-1?'roof':'trim');
+    add(0,0,w,d,top-.35,top,'metal',level===storeys-1?'roof':'trim');
     out.push(...buildingStairs(site,level));
   }
-  // Roof end parapets; the exterior stair landings remain open.
-  for(const side of [-1,1])add(0,side*d/2,w,.35,storeys*STOREY_HEIGHT,storeys*STOREY_HEIGHT+.9,'metal','trim');
+  for(const side of [-1,1])add(0,side*d/2-.25*side,w,.5,storeys*STOREY_HEIGHT,storeys*STOREY_HEIGHT+.9,'metal','trim');
+  // Roof parapet on inward x, leaving stair exit at +4.6.
+  for(const [lo,hi] of [[-16,2.5],[6.7,16]])add(-sx*w/2,(lo+hi)/2,.5,hi-lo,storeys*STOREY_HEIGHT,storeys*STOREY_HEIGHT+.9,'metal','trim');
+  return out;
+}
+export const LIGHTHOUSE={x:44,z:0,radius:4.9,stepsPerTurn:12,turns:6,rise:.4,deck:28.8} as const;
+export function lighthouseStairs():Obstacle[]{
+  const l=LIGHTHOUSE;
+  return Array.from({length:l.stepsPerTurn*l.turns},(_,i)=>{
+    const angle=Math.PI+(i+1)*2*Math.PI/l.stepsPerTurn,y=(i+1)*l.rise;
+    return {...part(l.x+l.radius*Math.cos(angle),l.z+l.radius*Math.sin(angle),2.6,2.6,Math.max(0,y-.25),y,'metal'),finish:'trim' as const};
+  });
+}
+/** Walkable spiral, enclosed shaft, open ground door, observation balcony
+ * and lantern canopy. Every tread and wall is real shared collision geometry. */
+export function lighthouse():Obstacle[]{
+  const {x,z,deck}=LIGHTHOUSE,out:Obstacle[]=[];
+  const add=(dx:number,dz:number,w:number,d:number,lo:number,hi:number,finish:Obstacle['finish']='beacon')=>out.push({...part(x+dx,z+dz,w,d,lo,hi,'concrete'),finish});
+  for(let band=0;band<6;band++){
+    const lo=band*4.8,hi=(band+1)*4.8,finish=band%2?'beaconBand':'beacon';
+    // Chamfer-like corner courses, with a 3.6m clear door facing the arena.
+    for(const sign of [-1,1]){
+      add(0,sign*7.5,11.4,.7,lo,hi,finish);
+      if(sign===-1&&band===0){
+        for(const dir of [-1,1])add(-7.5,dir*3.75,.7,3.9,lo,hi,finish);
+        add(-7.5,0,.7,3.6,3.5,hi,finish);
+      }else add(sign*7.5,0,.7,11.4,lo,hi,finish);
+      for(const dir of [-1,1])add(sign*6.55,dir*6.55,1.9,1.9,lo,hi,finish);
+    }
+  }
+  add(0,0,2.4,2.4,0,deck-.35,'trim');
+  out.push(...lighthouseStairs());
+  // Central viewing pad, and a perimeter balcony with an open spiral well.
+  add(0,0,4.4,4.4,deck-.35,deck,'trim');
+  add(-3.6,0,3.2,1.8,deck-.35,deck,'trim');
+  add(-6.5,0,3.1,2.0,deck-.35,deck,'trim');
+  for(const sign of [-1,1]){
+    add(sign*7,0,2.4,16.4,deck-.35,deck,'trim');
+    add(0,sign*7,11.6,2.4,deck-.35,deck,'trim');
+    add(sign*8.1,0,.3,16.4,deck,deck+1,'trim');
+    add(0,sign*8.1,16.4,.3,deck,deck+1,'trim');
+    for(const dir of [-1,1])add(sign*1.8,dir*1.8,.35,.35,deck,deck+3.9,'trim');
+  }
+  add(0,0,6,6,deck+3.9,deck+4.4,'roof');
+  add(0,0,2.5,2.5,deck+4.4,deck+5.5,'lantern');
   return out;
 }
 
-/** Map 10: six distinct ground districts, with broad lanes between them.
- * All traversable surfaces and tunnel roofs are shared finite collision boxes.
- * Reuse the existing material palette and avoid per-frame decorative physics. */
+/** Map 11: four wall-attached forts and a lighthouse; preserve open lanes. */
 export function glacierGround():Obstacle[]{
   const out:Obstacle[]=[];
   const add=(x:number,z:number,w:number,d:number,lo:number,hi:number,kind:NonNullable<Obstacle['kind']>)=>out.push(part(x,z,w,d,lo,hi,kind));
@@ -297,11 +334,12 @@ export function glacierGround():Obstacle[]{
   }
   add(-43,-43,16,22,5.2,6.8,'terrace');
   add(-43,-43,11,16,6.8,8.3,'terrace');
-  // The three main facilities replace the previous small sheds and gantry.
+  // Four corner facilities replace the previous scattered buildings.
   for(const site of BUILDING_SITES)out.push(...largeBuilding(site));
+  out.push(...lighthouse());
   for(const [x,z] of [[-23,3],[23,-3],[-6,23]])add(x,z,4,3,0,1.6,'dense');
   // E/W frozen river banks: intermittent cover and two walkable crossings.
-  for(const x of [-61,-42,42,61]){
+  for(const x of [-61,-42,61]){
     add(x,-5,8,2.5,0,.75,'terrace');
     add(x,6,5,3,0,1.55,'terrace');
   }
@@ -441,7 +479,7 @@ export class Simulation {
           ?{x:across,z:along,width:thickness,depth:16.5,height,kind:'ice'}
           :{x:along,z:across,width:16.5,depth:thickness,height,kind:'ice'});
       }
-      this.obstacles.push(...industrialDistricts(),...secondTier(),...upperTiers(),...floatingIslands(),...floatingCover());
+      this.obstacles.push(...secondTier(),...upperTiers(),...floatingIslands(),...floatingCover());
       const groundSites=groundShelterSites(this.obstacles);
       for(const site of [...groundSites,...upperShelterSites()])this.obstacles.push(...shelter(site));
       this.spawnCrystals(32); return;
