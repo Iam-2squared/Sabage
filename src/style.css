@@ -295,14 +295,16 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 @media(orientation:portrait){
  #start-screen:has(#lobby-social:not([hidden])){padding-top:max(clamp(60px,14dvh,110px),calc(env(safe-area-inset-top) + 48px));gap:8px}
  #start-screen:has(#lobby-social:not([hidden])) h1{margin-bottom:clamp(14px,calc(48dvh - 155px),245px)}
- #lobby-social{grid-template-columns:1fr;grid-template-rows:auto minmax(0,auto);align-self:end;align-content:end;max-height:100%;min-height:0}
+ #lobby-social{display:flex;flex-direction:column;justify-content:flex-end;align-self:stretch;align-items:stretch;min-height:0;max-height:none;overflow:hidden}
+ #lobby-chat{flex:0 0 auto}
  #lobby-chat-log{max-height:42px}
- #lobby-names{max-height:min(28vh,200px)}
- #lobby-social #lobby-presence{overflow:hidden}
+ #lobby-names{max-height:min(28vh,200px);flex:0 1 auto}
+ #lobby-social #lobby-presence{flex:0 1 auto;min-height:0;overflow:hidden}
+ #lobby-social .lobby-presence-heading,#lobby-status{flex-shrink:0}
 }
 @media(orientation:portrait) and (max-height:550px){
  #start-screen:has(#lobby-social:not([hidden])){padding-top:max(54px,calc(env(safe-area-inset-top) + 38px));gap:6px}
- #start-screen:has(#lobby-social:not([hidden])) h1{margin-bottom:clamp(10px,calc(38dvh - 125px),80px)}
+ #start-screen:has(#lobby-social:not([hidden])) h1{margin-bottom:clamp(10px,calc(42dvh - 125px),95px)}
  #lobby-names{max-height:72px}
  #lobby-chat-log{max-height:30px}
 }
