@@ -339,7 +339,7 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
   add(plant,plant,3.4,2.4,y+1.6,y+1.9,'metal','roof');
   // A larger rooftop penthouse, split from the stair well. The decorative
   // pitched roof rests on this collision hull and is not a walkable claim.
-  const hut=site.interior?{u:q-5,v:5}:{u:5,v:q-5};
+  const hut={u:q-5,v:5};
   add(hut.u,hut.v,6,6,y,y+3.3,'concrete',site.id==='warehouse'?'brick':'sandPanel');
   add(hut.u,hut.v,6.4,6.4,y+3.3,y+3.65,'metal','roofTile');
   return out;

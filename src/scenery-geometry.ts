@@ -227,7 +227,10 @@ export function arenaArt():THREE.BufferGeometry{
   // diagonal seams or floating road ends. River crossings are real bridges.
   const roads=[[-70,70,-32,-26],[-70,70,26,32],
     [-32,-26,-26,-5.5],[-32,-26,5.5,26],[26,32,-26,-5.5],[26,32,5.5,26],
-    [-69,-63,-46,-32],[63,69,-46,-32],[-69,-63,32,46],[63,69,32,46]];
+    [-62,-56,-43,-32],[-69,-56,-46,-40],
+    [26,32,-66,-32],[29,46,-69,-63],
+    [-32,-26,32,66],[-46,-29,63,69],
+    [56,62,32,43],[56,69,40,46]];
   const inner=roads.map(([x0,x1,z0,z1])=>[x0+.55,x1-.55,z0+.55,z1-.55]);
   const xs=[...new Set([...roads,...inner].flatMap(r=>r.slice(0,2)))].sort((a,b)=>a-b);
   const zs=[...new Set([...roads,...inner].flatMap(r=>r.slice(2)))].sort((a,b)=>a-b);
@@ -459,7 +462,7 @@ export function fortressArt():THREE.BufferGeometry{
   };
   BUILDING_SITES.forEach((site,index)=>{
     const q=buildingSize(3),top=4*STOREY_HEIGHT;
-    const hut=site.interior?buildingPoint(site,q-5,5):buildingPoint(site,5,q-5);
+    const hut=buildingPoint(site,q-5,5);
     const roofColor=[0x436b86,0x517e96,0x955542,0x596d91][index];
     // Closed triangular gable, overhang and ridge cap on the solid roof.
     const shape=new THREE.Shape();shape.moveTo(-3.45,0);shape.lineTo(3.45,0);shape.lineTo(0,1.65);shape.closePath();
@@ -480,8 +483,7 @@ export function fortressArt():THREE.BufferGeometry{
       // Large blocks of contrasting painted facade, real recessed opening
       // frames remain; opaque inset panels are confined to closed wall spans.
       for(const a of [size*.09,size*.36,size*.64,size*.91]){
-        box(a,y+2.03,2.0,2.45,.12,.30,panel);
-        box(a,y+2.12,1.56,1.83,.13,.37,dark);
+        box(a,y+2.03,2.0,2.45,.16,.32,panel);
         box(a,y+2.25,1.33,1.53,.07,.45,0x7aabc3);
         box(a,y+2.15,.12,1.83,.10,.49,dark);
       }
