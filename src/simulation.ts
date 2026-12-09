@@ -7,14 +7,18 @@ export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
 export interface KillEvent { id:number; killerId:number; victimId:number; killerName:string; victimName:string; at:number }
 export interface DeathInfo { event:KillEvent; respawnAt:number }
+export type WeaponType='assault'|'pump'|'sniper';
+export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infinity,spread:0},pump:{interval:.85,body:12,head:18,pellets:5,range:28,spread:.055},sniper:{interval:1.35,body:85,head:150,pellets:1,range:Infinity,spread:0}} as const;
+export function validWeapon(v:unknown):WeaponType{return v==='pump'||v==='sniper'?v:'assault';}
 export interface Actor {
+  weapon?:WeaponType;
   id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; shield: number; shotsFired: number; alive: boolean; kills: number; death?:DeathInfo;
 }
 export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3; arcRise?: number }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
-  shoot: boolean; sprint: boolean; jump?: boolean; skipDeathId?:number;
+  shoot: boolean; sprint: boolean; jump?: boolean; skipDeathId?:number; weapon?:WeaponType;
   /** Optional camera centre ray. The muzzle still checks cover independently. */
   aimOrigin?: Vec3; aimDirection?: Vec3;
 }
@@ -35,7 +39,7 @@ export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '15';
+export const ARENA_MAP_VERSION = '16';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -46,7 +50,6 @@ export const ZONE_DELAY = 18;
 export const MATCH_SECONDS = 185;
 export const IDLE_INPUT: PlayerInput = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, shoot: false, sprint: false };
 export const BODY_RADIUS = .74;
-const FIRE_INTERVAL = 0.17;
 
 interface Brain { cooldown: number; targetId: number; rethink: number; strafe: number; stuck: number }
 export interface RayHit { distance: number; actor: Actor | null; headshot: boolean }
@@ -248,10 +251,11 @@ export function buildingPoint(site:BuildingSite,u:number,v:number){
 export function stairPoint(site:BuildingSite,normal:number,along:number){
   return site.axis==='x'?buildingPoint(site,normal,along):buildingPoint(site,along,normal);
 }
+export function stairNormal(site:BuildingSite,level:number):number{return site.interior?(level%2===0?10:20):buildingSize(level)+1.9;}
 export function buildingStairs(site:BuildingSite,level:number):Obstacle[]{
-  const q=buildingSize(level),y=level*STOREY_HEIGHT,out:Obstacle[]=[];
+  const y=level*STOREY_HEIGHT,out:Obstacle[]=[];
   const step=(along:number,length:number,top:number,width=3.4):Obstacle=>{
-    const {x,z}=stairPoint(site,site.interior?10:q+1.9,along);
+    const {x,z}=stairPoint(site,stairNormal(site,level),along);
     return {...part(x,z,site.axis==='x'?width:length,site.axis==='x'?length:width,Math.max(0,top-.35),top,'metal'),finish:'trim'};
   };
   if(level>0)out.push(step(site.start,1.6,y,3.8));
@@ -307,13 +311,14 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     else{
       // Interior stairwell: four slabs enclose a true aperture, not a fake
       // hole drawn on a solid floor. Landing remains at the finished height.
-      const lo=Math.min(site.start-.6*site.dir,site.start+site.dir*9.5);
-      const hi=Math.max(site.start-.6*site.dir,site.start+site.dir*9.5);
+      const lo=Math.min(site.start-1.2*site.dir,site.start+site.dir*9.5);
+      const hi=Math.max(site.start-1.2*site.dir,site.start+site.dir*9.5);
       const slab=(u0:number,u1:number,v0:number,v1:number)=>{
         if(site.axis==='x')add((u0+u1)/2,(v0+v1)/2,u1-u0,v1-v0,top-.35,top,'metal',finish);
         else add((v0+v1)/2,(u0+u1)/2,v1-v0,u1-u0,top-.35,top,'metal',finish);
       };
-      slab(0,7.7,0,q);slab(12.3,q,0,q);slab(7.7,12.3,0,lo);slab(7.7,12.3,hi,q);
+      const normal=stairNormal(site,n),left=normal-2.65,right=normal+2.65;
+      slab(0,left,0,q);slab(right,q,0,q);slab(left,right,0,lo);slab(left,right,hi,q);
       // Interior partitions and waist-high workstation cover away from the
       // stair core and the open corridor at normal=5.
       if(n<3){
@@ -327,14 +332,14 @@ export function largeBuilding(site:BuildingSite):Obstacle[]{
     if(!site.interior)add(q*.42,q*.42,1,1,y,y+1.15,'concrete','trim');
     // Each facility gets an actual interior partition cluster with a wide
     // gap. Kept in the rear half, away from the preserved stairs and approach.
-    const roomNormal=q-9,roomAlong=site.dir===1?q-6:6;
+    const roomNormal=site.interior?q-5:q-9,roomAlong=site.interior?q-5:site.dir===1?q-6:6;
     face(site.axis,roomNormal,roomAlong,6,.55,y,y+3.25,'concrete',site.id==='warehouse'?'brick':'bluePanel');
     face(other,roomAlong-3,roomNormal-2,4,.55,y,y+3.25,'concrete','timber');
     face(site.axis,roomNormal-4,roomAlong+1,2.6,1.4,y,y+1.15,'metal','trim');
     out.push(...buildingStairs(site,n));
   }
   const q=buildingSize(3),y=4*STOREY_HEIGHT;
-  const plant=site.interior?q*.76:q*.35;
+  const plant=site.interior?q*.83:q*.35;
   add(plant,plant,4,3,y,y+1.6,'metal','accent');
   add(plant,plant,3.4,2.4,y+1.6,y+1.9,'metal','roof');
   // A larger rooftop penthouse, split from the stair well. The decorative
@@ -674,8 +679,8 @@ export class Simulation {
   }
   /** Immediate gameplay hit resolution along a gently curved flight.
    * No arbitrary range cap; the ground and real geometry end the shot. */
-  traceBullet(origin:Vec3,ray:Vec3,excludeId:number):RayHit{
-    let hit:RayHit={distance:groundDistance(origin,ray),actor:null,headshot:false};
+  traceBullet(origin:Vec3,ray:Vec3,excludeId:number,maxDistance=Infinity):RayHit{
+    let hit:RayHit={distance:Math.min(maxDistance,groundDistance(origin,ray)),actor:null,headshot:false};
     for(const b of this.obstacles){
       const min={x:b.x-b.width/2,y:b.bottom??0,z:b.z-b.depth/2},max={x:b.x+b.width/2,y:b.height,z:b.z+b.depth/2};
       const t=arcIntervals(origin,ray,{min,max},hit.distance)[0]?.[0]??Infinity;
@@ -723,16 +728,22 @@ export class Simulation {
       const target = at(aimOrigin, firingDirection, Number.isFinite(cameraHit.distance)?cameraHit.distance:300);
       firingDirection = normalise({ x: target.x - from.x, y: target.y - from.y, z: target.z - from.z });
     }
-    const hit = this.traceBullet(from, firingDirection, actor.id);
-    const shot:Shot={from,to:arcPoint(from,firingDirection,hit.distance),arcRise:ARC_DROP*hit.distance*hit.distance,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
+    const stats=WEAPONS[validWeapon(actor.weapon)];
+    for(let i=0;i<stats.pellets;i++){
+    const angle=(i-1)*Math.PI/2,spread=i===0?0:stats.spread;
+    const side={x:Math.cos(actor.yaw),y:0,z:-Math.sin(actor.yaw)};
+    const pellet=normalise({x:firingDirection.x+side.x*Math.cos(angle)*spread,y:firingDirection.y+Math.sin(angle)*spread,z:firingDirection.z+side.z*Math.cos(angle)*spread});
+    const hit = this.traceBullet(from, pellet, actor.id, stats.range);
+    const shot:Shot={from,to:arcPoint(from,pellet,hit.distance),arcRise:ARC_DROP*hit.distance*hit.distance,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
     if(hit.actor){
       const target=hit.actor,hp=target.hp,shield=target.shield;
       shot.hitHead={x:target.x,y:target.y+NAME_HEIGHT,z:target.z};
-      this.damage(target,hit.headshot?HEAD_DAMAGE:BODY_DAMAGE,actor);
+      this.damage(target,hit.headshot?stats.head:stats.body,actor);
       shot.shieldDamage=shield-target.shield;
       shot.damage=shot.shieldDamage+hp-target.hp;
     }
     this.shots.push(shot);
+    }
     if (actor.isPlayer) {
       const horizontal = Math.hypot(firingDirection.x, firingDirection.z);
       if (horizontal > 0.001) this.move(actor, -firingDirection.x / horizontal * RECOIL_DISTANCE, -firingDirection.z / horizontal * RECOIL_DISTANCE);
@@ -761,6 +772,7 @@ export class Simulation {
     }
     const player = this.player;
     player.yaw = input.yaw;
+    player.weapon=validWeapon(input.weapon??player.weapon);
     this.fall(player, dt);
     const magnitude = Math.hypot(input.moveX, input.moveZ), scale = magnitude > 1 ? 1 / magnitude : 1;
     const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
@@ -769,7 +781,7 @@ export class Simulation {
       (right.z * input.moveX + forward.z * input.moveZ) * scale * speed * dt, true);
     this.playerCooldown = Math.max(0, this.playerCooldown - dt);
     if (input.shoot && this.playerCooldown <= 0) {
-      if (this.fire(player, input.aimDirection ?? direction(input.yaw, input.pitch), input.aimOrigin)) this.playerCooldown = FIRE_INTERVAL;
+      if (this.fire(player, input.aimDirection ?? direction(input.yaw, input.pitch), input.aimOrigin)) this.playerCooldown = WEAPONS[validWeapon(player.weapon)].interval;
     }
     for (const actor of this.actors) {
       if (this.result) break;
@@ -880,6 +892,7 @@ export class Simulation {
       }
       const input=inputs.get(a.id)??IDLE_INPUT;
       const yaw=input.yaw, pitch=input.pitch;
+      a.weapon=validWeapon(input.weapon??a.weapon);
       this.advanceOnlineMotion(a,dt,input);
       const remaining=(this.onlineCooldown.get(a.id)??0)-dt;
       if(input.shoot&&remaining<=0){
@@ -887,7 +900,7 @@ export class Simulation {
         // Reconstruct shoulder camera and collision on the server.
         let origin:Vec3|undefined;
         if(!('scoped' in input && input.scoped)){
-          const anchor={x:a.x,y:a.y+2.05,z:a.z};
+          const anchor={x:a.x,y:a.y+2.32,z:a.z};
           const desired={x:anchor.x-ray.x*5.8+Math.cos(yaw)*0.7,y:Math.max(0.55,anchor.y-ray.y*5.8+0.5),z:anchor.z-ray.z*5.8-Math.sin(yaw)*0.7};
           const offset={x:desired.x-anchor.x,y:desired.y-anchor.y,z:desired.z-anchor.z};
           let distance=Math.hypot(offset.x,offset.y,offset.z);
@@ -898,7 +911,7 @@ export class Simulation {
           }
           origin=at(anchor,unit,distance);
         }
-        this.fire(a,ray,origin);this.onlineCooldown.set(a.id,FIRE_INTERVAL+Math.max(-dt,remaining));
+        this.fire(a,ray,origin);this.onlineCooldown.set(a.id,WEAPONS[validWeapon(a.weapon)].interval+Math.max(-dt,remaining));
       }else this.onlineCooldown.set(a.id,Math.max(0,remaining));
     }
     this.collectCrystals();

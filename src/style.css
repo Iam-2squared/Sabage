@@ -309,3 +309,21 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
  #lobby-chat-log{max-height:30px}
 }
 
+
+/* The bottom row starts immediately to the right of the joystick. */
+#battle-screen{--hud-left:calc(max(26px,env(safe-area-inset-left)) + 132px);--hud-right:max(108px,calc(env(safe-area-inset-right) + 96px));--hud-bottom:max(4px,env(safe-area-inset-bottom));--slot:clamp(32px,5.8vw,49px);--slots:calc(3 * var(--slot) + 8px);--hud-space:calc(100vw - var(--hud-left) - var(--hud-right) - var(--slots) - 12px);--hp-width:min(190px,calc(var(--hud-space) * .60));--msg-width:min(145px,calc(var(--hud-space) * .40));}
+#battle-screen .health-panel{left:var(--hud-left);width:var(--hp-width);bottom:var(--hud-bottom);transform:none;}
+#battle-screen .health-panel.damage-shake{animation-name:hp-shake}
+#battle-screen #arena-chat-form:not(.editing){left:calc(var(--hud-left) + var(--hp-width) + 6px);width:var(--msg-width);bottom:var(--hud-bottom);height:30px;padding:0 3px;gap:1px;}
+#battle-screen #arena-chat-form:not(.editing) #chat-send{flex-basis:23px}
+#battle-screen #arena-chat-form:not(.editing) #chat-send svg{width:15px;height:15px}
+#battle-screen #arena-chat-form:not(.editing) #chat-input{font-size:12px}
+#weapon-bar{position:absolute;bottom:var(--hud-bottom);left:calc(var(--hud-left) + var(--hp-width) + 6px);display:flex;gap:4px;pointer-events:auto;z-index:5}
+.chat-enabled #weapon-bar{left:calc(var(--hud-left) + var(--hp-width) + var(--msg-width) + 12px)}
+.weapon-slot{position:relative;width:var(--slot);height:var(--slot);padding:2px;display:grid;place-items:center;border-radius:3px;border:1px solid #b4d1d8aa;background:#142d3bc9;touch-action:manipulation}
+.weapon-slot img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.weapon-slot span{position:absolute;left:3px;top:2px;font-size:9px;color:#f2f7ff;text-shadow:0 1px 2px #000;pointer-events:none}
+.weapon-slot[aria-pressed=true]{border:2px solid #d3fb83;background:#375449e8;box-shadow:inset 0 0 0 1px #d3fb8366}
+.spectating #weapon-bar{visibility:hidden;pointer-events:none}
+#arena-chat-log{font-size:9px;max-width:210px}
+@media(orientation:portrait){#battle-screen{--hud-left:max(8px,env(safe-area-inset-left));--hud-right:max(8px,env(safe-area-inset-right));--hud-bottom:max(156px,env(safe-area-inset-bottom));--slot:clamp(32px,10vw,44px)}}

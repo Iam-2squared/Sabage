@@ -94,7 +94,12 @@ test.describe('online player presence',()=>{
     await expect(page.locator('#player-label')).toBeHidden();
     await expect(page.locator('#online-label')).toBeHidden();
     const hp=(await page.locator('.health-panel').boundingBox())!,composer=(await page.locator('#arena-chat-form').boundingBox())!;
-    expect(hp.x+hp.width).toBeLessThan(composer.x);expect(hp.width).toBeCloseTo(composer.width,0);expect(hp.height).toBeCloseTo(composer.height,0);
+    expect(hp.x+hp.width).toBeLessThan(composer.x);expect(composer.width).toBeLessThanOrEqual(hp.width);
+    const weapons=(await page.locator('#weapon-bar').boundingBox())!;
+    expect(weapons.x).toBeGreaterThan(composer.x+composer.width);
+    await page.locator('[data-weapon=pump]').tap();
+    await expect.poll(()=>inputs.some(i=>i.weapon==='pump')).toBe(true);
+    await page.locator('[data-weapon=assault]').tap();
     sendChat(Array.from({length:4},(_,i)=>({id:i+1,name:'雪',text:i===3?'<b>こんにちは</b>':'msg '+i})));
     await expect(page.locator('#arena-chat-log li')).toHaveCount(4);
     await expect(page.locator('#arena-chat-log li').last()).toContainText('<b>こんにちは</b>');

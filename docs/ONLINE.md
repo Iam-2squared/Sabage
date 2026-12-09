@@ -23,3 +23,5 @@ Map 12: shared position-derived ladder at (60.8,-18), 6m/s, existing forward/bac
 Map 14: client/server share revised hit spheres and movement hull (radius .74m, body height 3.03m); existing muzzle height 1.72m and damage unchanged. Visual hat and branches are not damageable. Name and damage labels move above hat. Map 13 clients reload; actual mobile FPS and visual fidelity remain unmeasured.
 
 Map 15: larger shared fort hulls and room partitions; map 14 clients must reload. Retain the main entrance count, all 16 stair flights and two island tiers. Art meshes add no dynamic objects or real-time shadow passes. Mobile FPS remains unmeasured.
+
+Map 16: optional weapon field in client inputs, validated to assault/pump/sniper. Server owns damage, pellet count, range and cooldown; switching cannot reset cooldown. Replicated actor weapon drives static batched held models. Map 15 clients reload.

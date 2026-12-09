@@ -82,7 +82,11 @@ test.describe('mobile landscape', () => {
       expect(fire.width).toBe(height<=380?86:100);
       const scope=(await page.locator('#scope').boundingBox())!;
       expect(fire.x-(scope.x+scope.width)).toBeGreaterThanOrEqual(17.5);
-      expect(hp.x+hp.width/2).toBeCloseTo(width/2,0);
+      expect(hp.x).toBeGreaterThanOrEqual(joy.x+joy.width+5);
+      const slots=(await page.locator('#weapon-bar').boundingBox())!;
+      expect(slots.x).toBeGreaterThan(hp.x+hp.width);expect(slots.x+slots.width).toBeLessThan(width);
+      for(const slot of await page.locator('.weapon-slot').all()){const b=(await slot.boundingBox())!;expect(b.width).toBeCloseTo(b.height,0);}
+      
       expect(hp.y+hp.height).toBeGreaterThanOrEqual(height-8);
       await expect(page.locator('#sprint')).toHaveCount(0);
       expect(fire.x, `${width}x${height}: fire stays right`).toBeGreaterThan(width / 2);
@@ -438,4 +442,17 @@ test('stylized world artwork is static and the ladder instruction is removed',as
     return {art:r.scenery.children.some((x:any)=>x.name==='arena-art'),signs:r.scenery.children.some((x:any)=>x.name==='arena-facility-signs'),hint:document.getElementById('ladder-hint')!==null,calls:r.renderer.info.render.calls};
   });
   expect(result.art).toBe(true);expect(result.signs).toBe(true);expect(result.hint).toBe(false);expect(result.calls).toBeLessThan(50);
+});
+
+
+test('three square weapon buttons switch on touch and numeric keys',async({page})=>{
+  await start(page);await isolateControls(page);
+  await expect(page.locator('[data-weapon=assault]')).toHaveAttribute('aria-pressed','true');
+  await page.locator('[data-weapon=pump]').click();
+  await expect(page.locator('[data-weapon=pump]')).toHaveAttribute('aria-pressed','true');
+  await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('pump');
+  await page.keyboard.press('Digit3');
+  await expect(page.locator('[data-weapon=sniper]')).toHaveAttribute('aria-pressed','true');
+  await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('sniper');
+  expect(await page.locator('#weapon-bar img').evaluateAll(imgs=>imgs.every(i=>(i as HTMLImageElement).complete&&(i as HTMLImageElement).naturalWidth===56))).toBe(true);
 });
