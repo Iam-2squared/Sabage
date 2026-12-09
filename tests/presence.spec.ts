@@ -10,7 +10,7 @@ test.describe('online player presence',()=>{
     let send:(actors:ReturnType<typeof actor>[])=>void=()=>{};
     const inputs:any[]=[];
     await page.routeWebSocket('**/api/arena?map=*',ws=>{
-      send=actors=>ws.send(JSON.stringify({type:'snapshot',seq:++seq,self:1,actors,crystals:[],shots:[],killFeed:[],elapsed:seq*.05,ranking:[{rank:1,name:'Offline winner',kills:999,self:false}]}));
+      send=actors=>ws.send(JSON.stringify({type:'snapshot',seq:++seq,self:1,actors,crystals:[],shots:[],killFeed:[{id:1,killerId:1,victimId:2,killerName:'Me',victimName:'Opponent',at:0}],elapsed:seq*.05,ranking:[{rank:1,name:'Offline winner',kills:999,self:false}]}));
       ws.onMessage(msg=>{inputs.push(JSON.parse(String(msg)));});
       send([actor(1,'Me'),actor(2,'雪 <b>Test</b>'),actor(3,'Other',false)]);
     });
@@ -23,8 +23,15 @@ test.describe('online player presence',()=>{
     expect(exit.x).toBeGreaterThanOrEqual(counter.x+counter.width);expect(exit.y).toBeCloseTo(counter.y,0);
     expect(exit.x+exit.width).toBeLessThan(radar.x);
     expect(radar.x+radar.width).toBeLessThan(ranking.x);
-    expect(radar.y).toBeCloseTo(0,0);expect(radar.width).toBeGreaterThan(240);expect(radar.height).toBeLessThanOrEqual(64);
-    expect(ranking.x+ranking.width).toBeGreaterThanOrEqual(839);
+    expect(radar.y).toBeCloseTo(0,0);expect(radar.width).toBeLessThanOrEqual(104);expect(radar.width/radar.height).toBeCloseTo(2,1);
+    expect(ranking.x+ranking.width).toBeGreaterThanOrEqual(842);
+    await expect(page.locator('#kill-feed')).toBeVisible();
+    for(const [width,height] of [[568,320],[667,320],[844,390]]){
+      await page.setViewportSize({width,height});
+      const feed=(await page.locator('#kill-feed').boundingBox())!,rank=(await page.locator('#kill-ranking').boundingBox())!,rad=(await page.locator('#enemy-radar').boundingBox())!,fire=(await page.locator('#fire').boundingBox())!;
+      expect(feed.y).toBeCloseTo(rank.y,0);expect(feed.x+feed.width).toBeLessThanOrEqual(rank.x);expect(rank.x+rank.width).toBeCloseTo(width-2,0);
+      expect(rad.x+rad.width).toBeLessThanOrEqual(feed.x);expect(rank.y+rank.height).toBeLessThanOrEqual(fire.y);
+    }
     await expect(page.locator('.health-panel')).not.toContainText(/HP|SHIELD/);
     await page.locator('#players-toggle').tap();
     const panel=page.locator('#online-players'),list=page.locator('#online-player-list');

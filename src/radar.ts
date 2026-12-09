@@ -1,7 +1,7 @@
 import type { Actor } from './simulation';
 export const RADAR_RANGE = 45;
 export type RadarDot = {id:number;x:number;y:number;rear:boolean;far:boolean};
-/** Camera-relative lower half diamond. Self is at its bottom vertex. Rear contacts stay on the sloping edges and retain their dimmed state. */
+/** Lower semicircle with self at the bottom centre. Rear contacts retain their dimmed state on the curved edges. */
 export function radarDots(self:Actor, actors:readonly Actor[],yaw:number):RadarDot[]{
   if(!self.alive)return [];
   const s=Math.sin(yaw),c=Math.cos(yaw);
@@ -9,10 +9,11 @@ export function radarDots(self:Actor, actors:readonly Actor[],yaw:number):RadarD
     const dx=a.x-self.x,dz=a.z-self.z,right=dx*c-dz*s,forward=-dx*s-dz*c;
     const distance=Math.hypot(right,forward),rear=forward<0;
     const depth=8+67*Math.min(1,distance/RADAR_RANGE);
-    const edge=Math.max(0,depth*82/80-5);
+    const y=85-depth;
+    const edge=Math.sqrt(Math.max(0,76*76-(y-5)*(y-5)));
     const angle=Math.atan2(right,forward);
     const lateral=Math.max(-1,Math.min(1,angle/(Math.PI/2)));
-    return {id:a.id,x:90+edge*lateral,y:85-depth,rear,far:distance>RADAR_RANGE};
+    return {id:a.id,x:90+edge*lateral,y,rear,far:distance>RADAR_RANGE};
   });
 }
 export class Radar {

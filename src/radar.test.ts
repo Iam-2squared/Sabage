@@ -14,7 +14,7 @@ describe('radar projection',()=>{
  expect(radarDots({...me,alive:false},[front],0)).toEqual([]);
  for(let yaw=-Math.PI;yaw<=Math.PI;yaw+=.2)for(const dot of radarDots(me,[front,right,behind,far],yaw)){
    expect(dot.y).toBeGreaterThanOrEqual(10);expect(dot.y).toBeLessThan(85);
-   expect(Math.abs(dot.x-90)+4).toBeLessThanOrEqual((85-dot.y)*82/80);
+   expect(Math.hypot(dot.x-90,dot.y-5)).toBeLessThanOrEqual(76.000001);
  }
  });
 });
