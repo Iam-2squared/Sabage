@@ -26,6 +26,51 @@ function boot() {
   let connecting=false;
   let ranking:RankingEntry[]=[];
   let rankingKey='';
+  const playersToggle=element<HTMLButtonElement>('players-toggle');
+  const playersPanel=element('online-players');
+  const playerList=element('online-player-list');
+  const playersPrev=element<HTMLButtonElement>('players-prev'),playersNext=element<HTMLButtonElement>('players-next');
+  const pageSize=5;
+  let playersPage=0,playersKey='';
+  function closePlayers(){
+    playersPanel.hidden=true;playersToggle.setAttribute('aria-expanded','false');
+    playersPage=0;playersKey='';playerList.replaceChildren();
+  }
+  function renderPlayers(){
+    if(!client||playersPanel.hidden)return;
+    const snap=client.snapshot;
+    // Use the authenticated connected actors from the latest server snapshot,
+    // not the ranking (which includes offline players) or visual interpolation.
+    const members=(snap?.actors??[]).filter(a=>typeof a.displayName==='string')
+      .map(a=>({id:a.id,name:a.displayName!,self:a.id===snap?.self}))
+      .sort((a,b)=>Number(b.self)-Number(a.self)||a.name.localeCompare(b.name,'ja')||a.id-b.id);
+    const pages=Math.max(1,Math.ceil(members.length/pageSize));
+    playersPage=Math.min(playersPage,pages-1);
+    const key=JSON.stringify([playersPage,members]);
+    if(key===playersKey)return;playersKey=key;
+    playerList.replaceChildren();
+    for(const member of members.slice(playersPage*pageSize,(playersPage+1)*pageSize)){
+      const li=document.createElement('li'),name=document.createElement('span');
+      name.textContent=member.name;name.title=member.name;li.append(name);
+      if(member.self){li.className='self';const self=document.createElement('small');self.textContent='YOU';li.append(self);}
+      playerList.append(li);
+    }
+    if(!members.length){const li=document.createElement('li');li.textContent='接続情報を取得中…';playerList.append(li);}
+    element('online-player-pages').hidden=pages<=1;
+    element('players-page').textContent=(playersPage+1)+' / '+pages;
+    playersPrev.disabled=playersPage===0;playersNext.disabled=playersPage>=pages-1;
+  }
+  if(client){
+    playersToggle.disabled=false;playersToggle.setAttribute('aria-label','接続中のプレイヤー一覧を表示');
+    playersToggle.addEventListener('click',()=>{
+      if(playersPanel.hidden){playersPanel.hidden=false;playersToggle.setAttribute('aria-expanded','true');renderPlayers();}
+      else closePlayers();
+    });
+    playersPrev.addEventListener('click',()=>{if(playersPage>0){playersPage--;renderPlayers();}});
+    playersNext.addEventListener('click',()=>{if(!playersNext.disabled){playersPage++;renderPlayers();}});
+    document.addEventListener('pointerdown',e=>{if(!playersPanel.hidden&&e.target instanceof Node&&!element('presence').contains(e.target))closePlayers();},true);
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!playersPanel.hidden)closePlayers();});
+  }
   let feedKey='',observing=false,skipDeathId:number|undefined,followTarget:Actor|undefined,observedDeathId:number|undefined;
   function renderKillFeed(feed:KillEvent[]){
     const key=JSON.stringify(feed);if(key===feedKey)return;feedKey=key;
@@ -85,6 +130,7 @@ function boot() {
 
   function setScreen(next: Screen) {
     screen = next;
+    closePlayers();
     presentation.reset();resetSpectating();renderKillFeed([]);
     damageLabels.clear();nameLabels.clear();
     for (const name of ['start', 'battle', 'result']) element(`${name}-screen`).hidden = next !== name;
@@ -158,7 +204,7 @@ function boot() {
     element('fire').dataset.shotsFired = String(player.shotsFired);
     element('scope-mask').hidden = !controls.scoped;
     element('battle-screen').classList.toggle('scoped', controls.scoped);
-    if(client){renderRanking(player.kills);element('respawn-message').hidden=player.alive||!!player.death;}else{
+    if(client){renderPlayers();renderRanking(player.kills);element('respawn-message').hidden=player.alive||!!player.death;}else{
     const remaining = Math.ceil(simulation.zoneNextIn);
     element('zone-time').textContent = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
     element('zone-label').textContent = simulation.safeRadius <= 0 ? '安全地帯 消失' : simulation.zoneShrinking ? '安全地帯 縮小中' : '安全地帯 縮小まで';

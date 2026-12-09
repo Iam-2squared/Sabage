@@ -95,3 +95,22 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 
 /* Offline mode has no combat panels; do not reserve flex space for an empty group. */
 .combat-panels:has(>section[hidden]+section[hidden]){display:none}
+
+/* The counter opens an authenticated presence list without changing the HUD layout.
+   Five names per page avoids conflicts with the game's disabled touch scrolling. */
+.presence{position:relative;flex:0 0 auto}
+#players-toggle:not(:disabled){pointer-events:auto;touch-action:manipulation}
+#players-toggle:disabled{cursor:default;opacity:1}
+#players-toggle[aria-expanded="true"]{border-color:#d3fb8380}
+.battle-header:has(#online-players:not([hidden])){z-index:6}
+#online-players{position:absolute;top:calc(100% + 5px);left:0;min-width:100%;width:max(100%,170px);max-width:min(230px,65vw);padding:7px 10px;background:#102c34f5;border:1px solid #d7eddf40;border-radius:5px;pointer-events:auto;font-size:12px;text-align:left;box-shadow:0 5px 12px #102c3455}
+#online-players h2{margin:0 0 5px;font-size:9px;letter-spacing:1px;color:#b9d3cc}
+#online-player-list{list-style:none;padding:0;margin:0}
+#online-player-list li{display:flex;gap:6px;align-items:center;min-height:20px;border-top:1px solid #ffffff12;line-height:1.25}
+#online-player-list li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#online-player-list li small{margin-left:auto;font-size:8px;letter-spacing:.8px;color:var(--acid)}
+#online-player-list li.self{color:var(--acid)}
+#online-player-pages{display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:10px;color:#bad0cb}
+#online-player-pages button{width:44px;height:28px;border-radius:3px;background:#d7eddf20;touch-action:manipulation;font-size:19px;line-height:1}
+#online-player-pages button:disabled{opacity:.3;cursor:default}
+@media(orientation:landscape) and (max-height:380px){#online-players{padding:5px 8px}#online-player-list li{min-height:17px}#online-player-pages button{height:24px}}
