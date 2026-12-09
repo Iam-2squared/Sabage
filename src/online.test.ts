@@ -1,6 +1,18 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
+import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,stairNormal,validWeapon,WEAPONS,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
 describe('continuous online arena',()=>{
+  it('selects authoritative weapons, changes fire rate and prevents cooldown bypass',()=>{
+    expect(validWeapon('invalid')).toBe('assault');
+    for(const weapon of ['assault','pump','sniper'] as const){
+      const s=new Simulation(7,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
+      Object.assign(a,{x:0,z:0,y:0});Object.assign(b,{x:0,z:-3,y:0,hp:100,shield:100});
+      const fire=(w:typeof weapon)=>s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:w,shoot:true,scoped:true}]]));
+      fire(weapon);expect(a.weapon).toBe(weapon);expect(a.shotsFired).toBe(1);
+      expect(s.shots).toHaveLength(WEAPONS[weapon].pellets);
+      expect(b.hp+b.shield).toBeLessThan(200);
+      if(weapon!=='assault'){fire('assault' as typeof weapon);expect(a.shotsFired).toBe(1);}
+    }
+  });
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
     const a=s.joinOnline(7),b=s.joinOnline();s.obstacles=[];s.crystals=[];
@@ -36,7 +48,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('15');
+    expect(ARENA_MAP_VERSION).toBe('16');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -122,18 +134,19 @@ describe('four corner forts and lighthouse',()=>{
     const s=new Simulation(7,true),p=s.joinOnline();s.crystals=[];
     expect(BUILDING_SITES.filter(b=>b.interior)).toHaveLength(2);
     for(const b of BUILDING_SITES){
-      const start=stairPoint(b,b.interior?10:buildingSize(0)+1.9,b.start);
+      const start=stairPoint(b,stairNormal(b,0),b.start);
+      if(b.interior)expect([0,1,2,3].map(n=>stairNormal(b,n))).toEqual([10,20,10,20]);
       Object.assign(p,{...start,y:0,vy:0});
       for(let n=0;n<b.storeys;n++){
         for(const step of buildingStairs(b,n))walk(s,p,step.x,step.z);
         expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
         const end=b.start+b.dir*11.1;
-        const inside=stairPoint(b,b.interior?5:buildingSize(n)-4,end);
+        const inside=stairPoint(b,b.interior?15:buildingSize(n)-4,end);
         walk(s,p,inside.x,inside.z);
         expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
         if(n+1<b.storeys){
           const next=buildingStairs(b,n+1)[0];
-          const via=stairPoint(b,b.interior?5:buildingSize(n+1)-2,b.start);
+          const via=stairPoint(b,b.interior?15:buildingSize(n+1)-2,b.start);
           walk(s,p,via.x,via.z);walk(s,p,next.x,next.z);
         }
         expect(s.isGrounded(p)).toBe(true);
