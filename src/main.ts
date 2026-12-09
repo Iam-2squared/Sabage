@@ -24,6 +24,39 @@ function boot() {
   const presentation=new OnlinePresentation();
   let lastSnapshot = 0, nextSend=0;
   let connecting=false;
+  let lobbyTimer:ReturnType<typeof setInterval>|undefined,lobbyGeneration=0,lobbyLoading=false,lobbyNames:string[]=[],lobbyPage=0;
+  const lobbyPanel=element('lobby-presence'),lobbyList=element('lobby-names');
+  const lobbyCount=element('lobby-count'),lobbyStatus=element('lobby-status');
+  function renderLobbyNames(){
+    const pages=Math.max(1,Math.ceil(lobbyNames.length/5));lobbyPage=Math.min(lobbyPage,pages-1);
+    lobbyList.replaceChildren();
+    for(const name of lobbyNames.slice(lobbyPage*5,(lobbyPage+1)*5)){
+      const li=document.createElement('li');li.textContent=name;lobbyList.append(li);
+    }
+    element('lobby-pages').hidden=pages<=1;element('lobby-page').textContent=(lobbyPage+1)+' / '+pages;
+    element<HTMLButtonElement>('lobby-prev').disabled=lobbyPage===0;element<HTMLButtonElement>('lobby-next').disabled=lobbyPage>=pages-1;
+  }
+  function stopLobbyPresence(){
+    if(lobbyTimer!==undefined)clearInterval(lobbyTimer);lobbyTimer=undefined;lobbyGeneration++;lobbyLoading=false;lobbyNames=[];lobbyPage=0;
+    lobbyPanel.hidden=true;lobbyCount.textContent='—';lobbyStatus.textContent='取得中…';renderLobbyNames();
+  }
+  async function refreshLobby(){
+    if(!client?.member||screen!=='start'||document.hidden||lobbyLoading)return;
+    const generation=lobbyGeneration;lobbyLoading=true;
+    try{
+      const names=await client.presence();if(generation!==lobbyGeneration||screen!=='start'||!client.member)return;
+      lobbyNames=names.sort((a,b)=>a.localeCompare(b,'ja'));lobbyCount.textContent=String(names.length);
+      lobbyStatus.textContent=names.length?'':'現在対戦中のプレイヤーはいません';renderLobbyNames();
+    }catch{if(generation===lobbyGeneration){lobbyNames=[];lobbyCount.textContent='—';lobbyStatus.textContent='接続状況を取得できません';renderLobbyNames();}}
+    finally{if(generation===lobbyGeneration)lobbyLoading=false;}
+  }
+  function syncLobbyPresence(){
+    if(!client?.member||screen!=='start'){stopLobbyPresence();return;}
+    lobbyPanel.hidden=false;
+    if(lobbyTimer===undefined){void refreshLobby();lobbyTimer=setInterval(()=>void refreshLobby(),15000);}
+  }
+  element('lobby-prev').addEventListener('click',()=>{if(lobbyPage>0){lobbyPage--;renderLobbyNames();}});
+  element('lobby-next').addEventListener('click',()=>{if((lobbyPage+1)*5<lobbyNames.length){lobbyPage++;renderLobbyNames();}});
   let ranking:RankingEntry[]=[];
   let rankingKey='';
   const playersToggle=element<HTMLButtonElement>('players-toggle');
@@ -162,6 +195,8 @@ function boot() {
     damageLabels.clear();nameLabels.clear();
     for (const name of ['start', 'battle', 'result']) element(`${name}-screen`).hidden = next !== name;
     controls.setEnabled(next === 'battle');
+    element('world').style.visibility=next==='start'?'hidden':'';
+    syncLobbyPresence();
   }
 
   function start(event?: MouseEvent) {
@@ -271,17 +306,17 @@ function boot() {
     const numbers=()=>{attendance.replaceChildren(new Option('選択してください',''));const max=cohort.value==='202612'?42:40;for(let i=1;i<=max;i++)attendance.add(new Option(i+'番',String(i)));if(cohort.value==='202511')attendance.add(new Option('99番','99'));};
     cohort.addEventListener('change',numbers);numbers();
     element('legacy-zone').hidden=true;element('kill-ranking').hidden=false;
-    const authUi=()=>{element('app').classList.remove('auth-pending');element('app').classList.toggle('auth-required',!client.member);form.hidden=!!client.member;startButton.hidden=!client.member;element('signed-in').hidden=!client.member;element('account-name').textContent=client.member?'ログイン済み · '+client.member.name:'';};
+    const authUi=()=>{element('app').classList.remove('auth-pending');element('app').classList.toggle('auth-required',!client.member);form.hidden=!!client.member;startButton.hidden=!client.member;element('signed-in').hidden=!client.member;element('account-name').textContent=client.member?client.member.name:'';syncLobbyPresence();};
     startButton.hidden=true;
-    void client.session().then(()=>{authUi();element('login-message').textContent=client.member?'ログイン済み':'KGSアカウントでログイン';}).catch(()=>{authUi();element('login-message').textContent='認証サーバーに接続できません。';});
+    void client.session().then(()=>{authUi();element('login-message').textContent=client.member?'':'KGSアカウントでログイン';}).catch(()=>{authUi();element('login-message').textContent='認証サーバーに接続できません。';});
     form.addEventListener('submit',async e=>{
       e.preventDefault();const btn=form.querySelector('button')!;btn.disabled=true;btn.textContent='認証中…';element('login-message').textContent='ログインしています…';
       const pin=element<HTMLInputElement>('pin');
-      try{await client.login(cohort.value,Number(attendance.value),pin.value);element('login-message').textContent='ログイン成功';authUi();}
+      try{await client.login(cohort.value,Number(attendance.value),pin.value);element('login-message').textContent='';authUi();}
       catch{element('login-message').textContent='ログインできません。番号・PINを確認してください。';}
       finally{pin.value='';btn.disabled=false;btn.textContent='KGS LOGIN ↗';}
     });
-    element('logout').addEventListener('click',async()=>{try{await client.logout();home();authUi();}catch{element('login-message').textContent='ログアウトに失敗しました。再試行してください。';}});
+    element('logout').addEventListener('click',async()=>{try{await client.logout();home();authUi();element('login-message').textContent='KGSアカウントでログイン';}catch{element('login-message').textContent='ログアウトに失敗しました。再試行してください。';}});
     element('leave-online').hidden=false;element('leave-online').addEventListener('click',()=>{home();authUi();});
     client.onDisconnect=()=>{if(screen==='battle'){home();authUi();element('login-message').textContent='接続が切れました。STARTで再接続してください。';}};
   }else{
@@ -291,7 +326,7 @@ function boot() {
   element('start').addEventListener('click', start);
   element('rematch').addEventListener('click', start);
   element('back').addEventListener('click', home);
-  document.addEventListener('visibilitychange', () => { lastTime = performance.now(); });
+  document.addEventListener('visibilitychange', () => { lastTime = performance.now();if(!document.hidden)void refreshLobby(); });
   renderer.canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     controls.setEnabled(false);
@@ -339,9 +374,7 @@ function boot() {
       renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil, controls.scoped,undefined,simulation.actors,simulation.elapsed,firstPerson);
       if(screen==='battle')nameLabels.update(simulation.actors,simulation.player.id,controls.scoped||firstPerson,a=>renderer.projectName(simulation,a));
       damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));
-    } else if (screen === 'start' && (!client || client.member)) {
-      renderer.render(simulation, -0.35, -0.12, dt);
-    }
+    } // Lobby uses static SVG artwork; no WebGL draws while waiting.
     requestAnimationFrame(frame);
   }
   home();
