@@ -219,7 +219,10 @@ export class GameRenderer {
     this.scenery.add(boxes,caps);
     if(manufactured.length){
       const palette={concrete:0x8e9daa,metal:0x425b70,container:0x985a46,beam:0x9e8660,platform:0x6e8799,shelter:0xdceef0};
-      this.scenery.add(new THREE.Mesh(solidSurface(manufactured,o=>palette[o.kind as keyof typeof palette],sim.online?'industrial':'legacy'),new THREE.MeshLambertMaterial({vertexColors:true,map:sim.online?this.industrialTexture:null})));
+      const finishes={command:0x8295a8,research:0xb4c8cf,warehouse:0x657582,trim:0x384e61,roof:0xbacdd8};
+      this.scenery.add(new THREE.Mesh(solidSurface(manufactured,o=>o.finish?finishes[o.finish]:palette[o.kind as keyof typeof palette],sim.online?'industrial':'legacy'),new THREE.MeshLambertMaterial({vertexColors:true,map:sim.online?this.industrialTexture:null})));
+      const roofs=manufactured.filter(o=>o.finish==='roof').map(o=>({...o,width:o.width-.2,depth:o.depth-.2,bottom:o.height+.004,height:o.height+.05}));
+      if(roofs.length)this.scenery.add(new THREE.Mesh(solidSurface(roofs,()=>0xe4eff5,'snow'),new THREE.MeshLambertMaterial({vertexColors:true,map:this.snowTexture})));
     }
     if(sim.online&&sim.obstacles.some(o=>o.kind==='shelter')){
       const sites=[...groundShelterSites(sim.obstacles.filter(o=>o.kind!=='shelter')),...upperShelterSites()];

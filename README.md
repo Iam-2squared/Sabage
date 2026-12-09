@@ -28,3 +28,5 @@ GLACIER SKY VAULT 初版（マップ8）：172m四方の地上に氷河洞窟・
 左上のPLAYERSをタップすると、現在アリーナに接続中のKGS表示名一覧を確認できます（本人をYOUで表示、5人ずつページ切替）。死亡・観戦中の接続者も含み、退出者は自動で消えます。再タップまたは一覧外のタップで閉じます。PCはESCでマウス捕捉を解除してクリックできます。
 
 Map 9 quality pass: more substantial connected terrain and roofed approaches, asymmetric floating ice courses, world-scale ice/metal textures, faceted glacier bands, static ground tint and baked contact shadows. No real-time shadow passes or extra simulation bodies.
+
+Map 10: three large, open, playable multi-storey facilities (24×16m command centre, 18×18m research station, 20×18m industrial warehouse), real floors, upper windows, roof access via exterior stairs, differentiated materials. Existing islands and network systems remain.

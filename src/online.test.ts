@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,industrialDistricts,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover} from './simulation';
+import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,industrialDistricts,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding} from './simulation';
 describe('continuous online arena',()=>{
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -36,7 +36,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(industrialDistricts().filter(o=>o.kind==='container').length).toBeGreaterThanOrEqual(8);
-    expect(ARENA_MAP_VERSION).toBe('9');
+    expect(ARENA_MAP_VERSION).toBe('10');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<2.73&&circleTouchesObstacle(p.x,p.z,.63,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -65,12 +65,64 @@ describe('map 8 floating islands and ground districts',()=>{
       expect(rayObstacle({x:i.x,y:0,z:i.z},{x:1,y:0,z:0},deck)).toBe(Infinity);
       Object.assign(p,{x:i.x,z:i.z,y:i.y,vy:0});expect(s.isGrounded(p)).toBe(true);
     }
-    expect(s.obstacles.length).toBeLessThan(450);
+    expect(s.obstacles.length).toBeLessThan(560);
   });
   it('has a genuinely open glacier tunnel, with a solid ceiling and two open ends',()=>{
     const boxes=glacierGround(),o={x:-43,y:1.72,z:-43};
     expect(Math.min(...boxes.map(b=>rayObstacle(o,{x:0,y:1,z:0},b)))).toBeCloseTo(3.48);
     expect(boxes.filter(b=>b.x>=-51&&b.x<=-35&&b.z===-43).every(b=>rayObstacle(o,{x:0,y:0,z:1},b)===Infinity&&rayObstacle(o,{x:0,y:0,z:-1},b)===Infinity)).toBe(true);
+  });
+});
+
+describe('large multi-storey facilities',()=>{
+  it('has three differentiated buildings with real doors, windows and solid floors',()=>{
+    const s=new Simulation(9,true);
+    expect(BUILDING_SITES.map(b=>b.storeys)).toEqual([3,2,2]);
+    for(const b of BUILDING_SITES){
+      const parts=largeBuilding(b);
+      expect(parts.every(o=>s.obstacles.some(p=>JSON.stringify(p)===JSON.stringify(o)))).toBe(true);
+      for(let n=0;n<b.storeys;n++){
+        const y=n*STOREY_HEIGHT,eye={x:b.x,y:y+1.72,z:b.z};
+        expect(Math.min(...parts.map(p=>rayObstacle(eye,{x:0,y:1,z:0},p)))).toBeCloseTo(STOREY_HEIGHT-.35-1.72);
+        for(const dir of [-1,1]){
+          expect(Math.min(...parts.map(p=>rayObstacle(eye,{x:0,y:0,z:dir},p)))).toBe(Infinity);
+          expect(Math.min(...parts.map(p=>rayObstacle({...eye,z:b.z+(n%2===0?-5.2:5.2)},{x:dir,y:0,z:0},p)))).toBe(Infinity);
+        }
+      }
+    }
+  });
+  it('walks all seven external stair flights in the real arena, enters each floor and reaches the roofs without jumping',()=>{
+    const s=new Simulation(7,true),p=s.joinOnline();s.crystals=[];
+    function walk(x:number,z:number){
+      for(let i=0;i<180&&Math.hypot(x-p.x,z-p.z)>.015;i++){
+        const dx=x-p.x,dz=z-p.z,scale=Math.max(.28,Math.hypot(dx,dz));
+        s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,moveX:dx/scale,moveZ:-dz/scale}]]));
+      }
+      for(let i=0;i<8;i++)s.stepOnline(.05,new Map());
+      expect(p.x).toBeCloseTo(x,1);expect(p.z).toBeCloseTo(z,1);
+    }
+    for(const b of BUILDING_SITES){
+      Object.assign(p,{x:b.x-b.width/2-1.9,z:b.z-6.5,y:0,vy:0});
+      for(let n=0;n<b.storeys;n++){
+        const dir=n%2===0?1:-1;
+        const stairs=buildingStairs(b,n);
+        const first=stairs[0],last=stairs[stairs.length-1];
+        if(n>0)walk(first.x,first.z);
+        for(const step of stairs)walk(step.x,step.z);
+        expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
+        expect(s.isGrounded(p)).toBe(true);
+        // Walk into the real floor through the side doorway, then traverse
+        // across to the next flight (or stand on the roof).
+        walk(b.x,b.z+dir*4.6);
+        expect(p.y).toBeCloseTo((n+1)*STOREY_HEIGHT);
+        if(n+1<b.storeys){
+          const next=buildingStairs(b,n+1)[0];
+          walk(next.x,b.z+dir*4.6);
+          walk(next.x,next.z);
+        }
+        expect(s.isGrounded(p)).toBe(true);
+      }
+    }
   });
 });
 
