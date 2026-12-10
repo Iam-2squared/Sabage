@@ -523,3 +523,38 @@ test('leaving sniper immediately closes scope and blocks right-click on other we
   await expect(page.locator('#scope-mask')).toBeHidden();await expect(page.locator('#scope')).toBeHidden();
   await page.mouse.click(750,140,{button:'right'});await expect(page.locator('#scope-mask')).toBeHidden();
 });
+
+
+test('wheel cycles both directions immediately while moving and firing, and clears scope',async({page})=>{
+  await page.addInitScript(()=>{HTMLElement.prototype.requestPointerLock=()=>Promise.reject(new Error('Test unlocked mouse wheel'));});
+  await start(page);await isolateControls(page);
+  await page.mouse.move(750,140);
+  await page.keyboard.down('w');
+  await page.mouse.down({button:'left'});
+  await page.mouse.wheel(0,100);
+  await expect(page.locator('[data-weapon=pump]')).toHaveAttribute('aria-pressed','true');
+  await page.mouse.wheel(0,100);
+  await expect(page.locator('[data-weapon=sniper]')).toHaveAttribute('aria-pressed','true');
+  await page.mouse.down({button:'right'});await page.mouse.up({button:'right'});
+  await expect(page.locator('#scope-mask')).toBeVisible();
+  await page.mouse.wheel(0,100);
+  await expect(page.locator('[data-weapon=assault]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#scope-mask')).toBeHidden();
+  await page.mouse.wheel(0,-100);
+  await expect(page.locator('[data-weapon=sniper]')).toHaveAttribute('aria-pressed','true');
+  // Dispatch several events in one frame: every one must be processed.
+  const result=await page.evaluate(()=>{
+    const app=document.getElementById('app')!,states:string[]=[];
+    for(const deltaY of [100,100,-100,-100,-100]){
+      const e=new WheelEvent('wheel',{deltaY,bubbles:true,cancelable:true});
+      app.dispatchEvent(e);
+      states.push((document.querySelector('[data-weapon][aria-pressed=true]') as HTMLElement).dataset.weapon!);
+      if(!e.defaultPrevented)throw Error('wheel scroll not suppressed');
+    }
+    return states;
+  });
+  expect(result).toEqual(['assault','pump','assault','sniper','pump']);
+  await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('pump');
+  expect(await state(page)).toMatchObject({moveY:1,firing:true,scoped:false});
+  await page.mouse.up({button:'left'});await page.keyboard.up('w');
+});
