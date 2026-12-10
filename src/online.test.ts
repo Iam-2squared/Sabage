@@ -1,6 +1,22 @@
 import {describe,it,expect} from 'vitest';
-import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,stairNormal,validWeapon,WEAPONS,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
+import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,stairNormal,validWeapon,WEAPONS,pelletDamage,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
 describe('continuous online arena',()=>{
+  it('makes a close pump volley lethal to unshielded body hits and full-shield head hits, with steep falloff',()=>{
+    const fire=(distance:number,head=false,shield=100,cover=false)=>{
+      const s=new Simulation(7,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
+      Object.assign(a,{x:0,z:0,y:0});Object.assign(b,{x:0,z:-distance,y:0,hp:100,shield});
+      if(cover)s.obstacles=[{x:0,z:-1.5,width:3,depth:.5,height:4}];
+      for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
+      s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:'pump',shoot:true,firstPerson:true,pitch:head?Math.atan2(2.60-1.72,distance):0}]]));
+      return {a,b,shots:s.shots};
+    };
+    const body=fire(3);expect(body.b.shield).toBe(0);expect(body.b.hp).toBe(40);expect(body.shots.reduce((sum,s)=>sum+(s.damage??0),0)).toBe(160);
+    const unshielded=fire(3,false,0);expect(unshielded.b.alive).toBe(false);expect(unshielded.a.kills).toBe(1);
+    const head=fire(3,true);expect(head.b.alive).toBe(false);expect(head.a.kills).toBe(1);
+    expect(fire(15).b.hp).toBe(100);expect(fire(30).b.shield).toBe(100);expect(fire(3,false,100,true).b.shield).toBe(100);
+    expect(pelletDamage('pump',false,5)).toBe(32);expect(pelletDamage('pump',false,10)).toBe(24);expect(pelletDamage('pump',false,20)).toBe(8);expect(pelletDamage('pump',false,28)).toBe(0);
+    expect(pelletDamage('assault',false,20)).toBe(26);expect(pelletDamage('sniper',true,100)).toBe(150);
+  });
   it('uses the same higher jump in online motion without delaying takeoff',()=>{
     const s=new Simulation(5,true),a=s.joinOnline();s.obstacles=[];s.crystals=[];Object.assign(a,{x:0,y:0,z:0,vy:0});
     s.stepOnline(.01,new Map([[a.id,{...IDLE_INPUT,jump:true}]]));expect(a.y).toBeGreaterThan(.09);expect(a.vy).toBeGreaterThan(9);
@@ -76,7 +92,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('20');
+    expect(ARENA_MAP_VERSION).toBe('21');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);

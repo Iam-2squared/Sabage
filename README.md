@@ -50,3 +50,5 @@ Map 19: walk 6.3m/s, sprint 10.2m/s, sneak 3.2m/s. Tap the joystick centre or pr
 Jump art pass: immediate elastic compression on takeoff, brief stretch and soft landing compression/recovery. Existing 7.2 initial vertical speed, gravity, jump timing, hitboxes, movement and aim remain unchanged. Per-actor transforms reuse existing batches; optional jump/landing counters sync across snapshots (map protocol 19 unchanged).
 
 Fire look: 2px initial touch slop instead of the entire FIRE button radius; continuous drag aiming anywhere after activation. Unscoped touch sensitivity during firing +40%, including separate look finger. Normal touch, scoped and desktop mouse sensitivity unchanged. No server protocol change.
+
+Map 21 pump tuning: 5 pellets, 32 body / 44 head each at <=5m (160/220 max raw volley), linear falloff to 25% at 20m then zero at 28m. Existing .85s cooldown and spread retained. All pellets resolve against the same pre-damage target state, preventing same-volley penetration. Assault/sniper unchanged.
