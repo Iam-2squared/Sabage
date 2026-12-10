@@ -44,3 +44,5 @@ Map 15: each glacier corner fort grows from 32×32m to 40×40m, with four floors
 Map 16: staggered internal stairs alternate two lanes, larger floor openings and cleared roof exits. Three selectable weapons (assault/pump/sniper) on touch or keys 1–3, with user-provided resized HUD images and server-controlled damage/rate. Compact left HUD. Actual device performance remains unmeasured.
 
 Map 17: sniper-only scope, straight assault/pump rays and shallow sniper arc. Three instanced cosmetic batches for moving warm tracers, muzzle flashes and hit bursts (blue for shields). Hits remain immediate/server authoritative. Empty sky visuals limited to 450m. Device FPS unmeasured.
+
+Map 19: walk 6.3m/s, sprint 10.2m/s, sneak 3.2m/s. Tap the joystick centre or press C to toggle sneak. Shared 80% height posture, ceiling-safe standing and hit volumes; no radar changes. Melted lower skirt and both twig arms reach forward. Existing recoil-free firing. Mobile FPS unmeasured.

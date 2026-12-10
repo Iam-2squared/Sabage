@@ -61,7 +61,7 @@ export class OnlinePresentation {
           p.y=Math.max(p.y,floor);
         }
         const p=this.selfPose;
-        const rendered={...current,x:p.x,y:p.y,z:p.z,vy:p.vy,yaw:current.alive?input.yaw:current.yaw};
+        const rendered={...current,sneaking:fresh?target.sneaking:current.sneaking,x:p.x,y:p.y,z:p.z,vy:p.vy,yaw:current.alive?input.yaw:current.yaw};
         this.lastSelf=current;actors.unshift(rendered);
       }else{
         const before=a.actors.get(current.id),after=b.actors.get(current.id);

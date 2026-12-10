@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { type WeaponType, SNOWBALLS, BUILDING_SITES, buildingPoint, buildingSize, STOREY_HEIGHT, LIGHTHOUSE, type Obstacle } from './simulation';
+import { type WeaponType, SNOWBALLS,MELT_BASE, BUILDING_SITES, buildingPoint, buildingSize, STOREY_HEIGHT, LIGHTHOUSE, type Obstacle } from './simulation';
 
 type Rect=[number,number,number,number];
 const EPS=1e-7;
@@ -71,7 +71,7 @@ export function snowmanGeometry():THREE.LatheGeometry{
   // A rounded base and three visibly distinct snowballs. The shared hit
   // spheres define the actual silhouette, not an unrelated tapered mound.
   const top=SNOWBALLS[2].y+SNOWBALLS[2].radius;
-  const heights=new Set<number>([0,top]);
+  const heights=new Set<number>([0,.06,.12,.18,.24,.32,.40,.48,.54,top]);
   for(const ball of SNOWBALLS){
     for(let i=0;i<=18;i++){
       const y=ball.y-ball.radius*Math.cos(Math.PI*i/18);
@@ -84,10 +84,13 @@ export function snowmanGeometry():THREE.LatheGeometry{
   }
   const profile=[new THREE.Vector2(0,0)];
   for(const y of [...heights].sort((a,b)=>a-b)){
-    const r=Math.max(...SNOWBALLS.map(b=>Math.sqrt(Math.max(0,b.radius*b.radius-(y-b.y)**2))));
+    const r=Math.max(...SNOWBALLS.map(b=>Math.sqrt(Math.max(0,b.radius*b.radius-(y-b.y)**2))),Math.sqrt(Math.max(0,MELT_BASE.radius**2-((y-MELT_BASE.y)/MELT_BASE.verticalScale)**2)));
     profile.push(new THREE.Vector2(y===top?0:r,y));
   }
-  return new THREE.LatheGeometry(profile,24);
+  const geometry=new THREE.LatheGeometry(profile,24),p=geometry.getAttribute('position');
+  // Soft irregular skirt: slight lobes only at the melted lower edge.
+  for(let i=0;i<p.count;i++){const y=p.getY(i);if(y>.48)continue;const x=p.getX(i),z=p.getZ(i),a=Math.atan2(z,x),k=1+(.022*Math.sin(5*a)+.015*Math.cos(3*a))*(1-y/.48);p.setXYZ(i,x*k,y,z*k);}
+  p.needsUpdate=true;geometry.computeVertexNormals();return geometry;
 }
 
 /** Rounded snow walls with the original 2.7m-wide open mouth. The square
@@ -376,17 +379,16 @@ export function snowmanAccessories():THREE.BufferGeometry{
     put(new THREE.SphereGeometry(.032,6,5),0x282b30,x,y,front(y,x)-.012);
   }
   for(const y of [1.99,1.76,1.53,1.09,.79,.49])put(new THREE.SphereGeometry(.084,9,6),0x20242a,0,y,front(y)-.025);
-  // Slim, branching wooden twigs: left extends out, right bends to hold the
-  // grip. No bulky human-like arm and no extra damageable limbs.
-  branch([-.49,1.94,0],[-.93,2.00,.015],.043,.027);
-  branch([-.93,2.00,.015],[-1.46,2.17,-.03],.027,.012);
-  branch([-1.25,2.10,-.02],[-1.38,2.35,-.02],.018,.008);
-  branch([-1.37,2.14,-.03],[-1.58,2.10,-.17],.016,.006);
-  branch([-1.11,2.06,0],[-1.31,1.93,-.07],.016,.006);
-  branch([.49,1.94,0],[.94,1.96,-.12],.043,.029);
-  branch([.94,1.96,-.12],[.80,1.69,-.49],.029,.017);
-  branch([.80,1.69,-.49],[.69,1.67,-.58],.017,.009);
-  branch([.80,1.69,-.49],[.79,1.84,-.58],.017,.007);
+  // Both twig arms bend forward, with the left supporting the front and
+  // the right wrapped around the grip. Keep the body silhouette clear.
+  branch([-.47,1.94,-.04],[-.64,1.83,-.40],.045,.032);
+  branch([-.64,1.83,-.40],[.29,1.74,-1.03],.032,.017);
+  branch([.29,1.74,-1.03],[.46,1.86,-1.04],.017,.008);
+  branch([.29,1.74,-1.03],[.42,1.67,-1.13],.017,.008);
+  branch([.47,1.94,-.04],[.68,1.94,-.42],.043,.029);
+  branch([.68,1.94,-.42],[.48,1.69,-.78],.029,.018);
+  branch([.48,1.69,-.78],[.39,1.79,-.88],.018,.008);
+  branch([.48,1.69,-.78],[.56,1.84,-.88],.018,.008);
   return mergeColored(pieces);
 }
 function mergeColored(pieces:{g:THREE.BufferGeometry,color:number}[]):THREE.BufferGeometry{

@@ -1,6 +1,14 @@
 import {describe,it,expect} from 'vitest';
 import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,stairNormal,validWeapon,WEAPONS,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
 describe('continuous online arena',()=>{
+  it('shares faster walk and sprint, slower sneak and compressed damage bounds',()=>{
+    const s=new Simulation(5,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
+    for(const [sprint,sneak,d] of [[false,false,.63],[true,false,1.02],[true,true,.32]] as const){Object.assign(a,{x:0,z:0,y:0,vy:0});s.advanceOnlineMotion(a,.1,{...IDLE_INPUT,moveZ:1,sprint,sneak});expect(-a.z).toBeCloseTo(d);}
+    Object.assign(b,{x:0,z:-8,y:0,sneaking:true});a.x=4;
+    expect(s.trace({x:0,y:2.60,z:0},direction(0),a.id).actor).toBeNull();
+    expect(s.trace({x:0,y:2.08,z:0},direction(0),a.id).headshot).toBe(true);
+    expect(s.trace({x:.65,y:.10,z:0},direction(0),a.id).actor?.id).toBe(b.id);
+  });
   it('fires straight assault and pump shots, while sniper retains the shallow arc',()=>{
     for(const weapon of ['assault','pump','sniper'] as const){
       const s=new Simulation(4,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
@@ -62,7 +70,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('18');
+    expect(ARENA_MAP_VERSION).toBe('19');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -73,7 +81,8 @@ describe('expanded arena',()=>{
     p.x=0;p.z=0;sim.crystals=[];
     for(let i=0;i<3;i++)sim.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:1}]]));
     expect(p.y).toBeCloseTo(.75);
-    for(let i=0;i<7;i++)sim.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:1,jump:i===0}]]));
+    for(let i=0;i<4;i++)sim.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:1,jump:i===0}]]));
+    for(let i=0;i<10;i++)sim.stepOnline(.1,new Map());
     expect(p.y).toBeCloseTo(2.1);
     expect(rayObstacle({x:0,y:1.7,z:0},{x:0,y:0,z:-1},sim.obstacles[1])).toBe(3);
   });

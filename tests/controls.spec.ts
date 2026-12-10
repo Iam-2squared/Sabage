@@ -34,7 +34,7 @@ async function state(page: Page) {
       x: sim.player.x, z: sim.player.z, elapsed: sim.elapsed,
       shots: sim.player.shotsFired, scoped: c.scoped,
       moveX: c.moveX, moveY: c.moveY, yaw: c.yaw, pitch: c.pitch,
-      firing: c.firing, sprint: c.sprint,
+      firing: c.firing, sprint: c.sprint, sneaking:c.sneaking,
     };
   });
 }
@@ -186,6 +186,19 @@ test.describe('mobile landscape', () => {
     await touch(cdp, 'touchMove', [{ id: 3, x: joy.x + 30, y: joy.y }]);
     await expect.poll(async () => (await state(page)).sprint).toBe(false);
     await touch(cdp, 'touchEnd', []);
+  });
+
+  test('centre joystick tap toggles sneak; dragging cannot toggle it and sneak overrides sprint',async({page,context})=>{
+    await start(page,true);await isolateControls(page);
+    const cdp=await context.newCDPSession(page),joy=await center(page,'#joystick');
+    await touch(cdp,'touchStart',[{id:1,...joy}]);await touch(cdp,'touchEnd',[]);
+    await expect.poll(async()=> (await state(page)).sneaking).toBe(true);
+    await touch(cdp,'touchStart',[{id:2,...joy}]);await touch(cdp,'touchMove',[{id:2,x:joy.x,y:joy.y-70}]);
+    const before=await state(page);await expect.poll(async()=> (await state(page)).elapsed-before.elapsed).toBeGreaterThan(.25);
+    const after=await state(page);expect(after.sprint).toBe(false);expect(moved(before,after)/(after.elapsed-before.elapsed)).toBeCloseTo(3.2,0);
+    await touch(cdp,'touchEnd',[]);expect((await state(page)).sneaking).toBe(true);
+    await touch(cdp,'touchStart',[{id:3,...joy}]);await touch(cdp,'touchEnd',[]);
+    await expect.poll(async()=> (await state(page)).sneaking).toBe(false);
   });
 
   test('jump button moves player vertically and lands', async ({ page }) => {

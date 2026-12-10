@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor, type Shot } from './simulation';
+import { postureScale, validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor, type Shot } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails, fortressArt } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
@@ -167,7 +167,7 @@ export class GameRenderer {
     group.add(new THREE.Mesh(this.snowGeometry, this.snow));
     group.add(new THREE.Mesh(this.accessoryGeometry,this.accessoryMaterial));
     for(const [name,geometry] of [['assault',this.gunGeometry],['pump',this.pumpGeometry],['sniper',this.sniperGeometry]] as const){
-      const gun=new THREE.Mesh(geometry,this.accessoryMaterial);gun.position.set(.80,1.82,-.54);gun.name='gun-'+name;group.add(gun);
+      const gun=new THREE.Mesh(geometry,this.accessoryMaterial);gun.position.set(.48,1.82,-.84);gun.name='gun-'+name;group.add(gun);
     }
     const shadow = new THREE.Mesh(this.shadowGeometry, this.shadowMaterial);
     shadow.rotation.x = -Math.PI / 2;
@@ -358,7 +358,8 @@ export class GameRenderer {
       const shadow = group.getObjectByName('ground-shadow');
       if (shadow) shadow.position.y = sim.supportHeight(actor) + 0.025 - actor.y;
       const gun = group.getObjectByName('gun-'+validWeapon(actor.weapon));
-      if (gun) gun.position.z = -0.54;
+      if (gun) gun.position.z = -0.84;
+      group.scale.set(1,postureScale(actor),1);
       group.rotation.y = actor.yaw;
       group.rotation.x = 0;
       if(!group.visible)continue;
@@ -401,7 +402,7 @@ export class GameRenderer {
         const duration=Math.max(.035,Math.min(.30,length/(shot.weapon==='sniper'?520:430)));
         const actor=renderActors.find(a=>a.id===shot.shooterId);
         // Start a visual flash near the held muzzle. Do not alter the ray.
-        const flash=actor?{x:shot.from.x+Math.cos(actor.yaw)*.80-Math.sin(actor.yaw)*.85,y:shot.from.y+.10,z:shot.from.z-Math.sin(actor.yaw)*.80-Math.cos(actor.yaw)*.85}:shot.from;
+        const flash=actor?{x:shot.from.x+Math.cos(actor.yaw)*.48-Math.sin(actor.yaw)*1.25,y:shot.from.y+.10,z:shot.from.z-Math.sin(actor.yaw)*.48-Math.cos(actor.yaw)*1.25}:shot.from;
         this.tracers.push({shot,age:.008,duration,length,flash});
       }
     }
@@ -450,13 +451,13 @@ export class GameRenderer {
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     if (scoped||firstPerson) {
       // Match the authoritative firing origin, including during jump/prediction.
-      this.camera.position.set(player.x, 1.72 + player.y, player.z);
+      this.camera.position.set(player.x, 1.72*postureScale(player) + player.y, player.z);
       this.target.copy(this.camera.position).add(this.direction);
       this.camera.lookAt(this.target);
       this.camera.updateMatrixWorld();
       return;
     }
-    this.anchor.set(player.x, 2.32 + player.y, player.z);
+    this.anchor.set(player.x, 2.32*postureScale(player) + player.y, player.z);
     this.desired.copy(this.anchor).addScaledVector(this.direction, -5.8);
     this.desired.x += Math.cos(yaw) * 0.7;
     this.desired.z -= Math.sin(yaw) * 0.7;
@@ -481,10 +482,10 @@ export class GameRenderer {
    * Frustum/distance checks and a cheap XZ bounding test avoid most ray work. */
   projectName(sim:Simulation,actor:Actor):{x:number;y:number}|null{
     const origin=this.camera.position;
-    const dx=actor.x-origin.x,dy=actor.y+SNOWBALLS[2].y-origin.y,dz=actor.z-origin.z;
+    const dx=actor.x-origin.x,dy=actor.y+SNOWBALLS[2].y*postureScale(actor)-origin.y,dz=actor.z-origin.z;
     const distance=Math.hypot(dx,dy,dz);
     if(distance>100||distance<.1)return null;
-    const pos=this.projectHead({x:actor.x,y:actor.y+NAME_HEIGHT,z:actor.z});
+    const pos=this.projectHead({x:actor.x,y:actor.y+NAME_HEIGHT*postureScale(actor),z:actor.z});
     if(!pos)return null;
     const ray={x:dx/distance,y:dy/distance,z:dz/distance};
     const x0=Math.min(origin.x,actor.x),x1=Math.max(origin.x,actor.x),z0=Math.min(origin.z,actor.z),z1=Math.max(origin.z,actor.z);

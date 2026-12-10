@@ -11,14 +11,14 @@ export type WeaponType='assault'|'pump'|'sniper';
 export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infinity,spread:0},pump:{interval:.85,body:12,head:18,pellets:5,range:28,spread:.055},sniper:{interval:1.35,body:85,head:150,pellets:1,range:Infinity,spread:0}} as const;
 export function validWeapon(v:unknown):WeaponType{return v==='pump'||v==='sniper'?v:'assault';}
 export interface Actor {
-  weapon?:WeaponType;
+  weapon?:WeaponType; sneaking?:boolean;
   id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; shield: number; shotsFired: number; alive: boolean; kills: number; death?:DeathInfo;
 }
 export interface Shot { from: Vec3; to: Vec3; shooterId: number; hitId: number | null; headshot: boolean; damage?: number; shieldDamage?: number; hitHead?: Vec3; arcRise?: number; weapon?: WeaponType; impact?:boolean }
 export interface PlayerInput {
   moveX: number; moveZ: number; yaw: number; pitch: number;
-  shoot: boolean; sprint: boolean; jump?: boolean; skipDeathId?:number; weapon?:WeaponType; firstPerson?:boolean;
+  shoot: boolean; sprint: boolean; sneak?:boolean; jump?: boolean; skipDeathId?:number; weapon?:WeaponType; firstPerson?:boolean;
   /** Optional camera centre ray. The muzzle still checks cover independently. */
   aimOrigin?: Vec3; aimDirection?: Vec3;
 }
@@ -34,11 +34,17 @@ export const CRYSTAL_INTERVAL = 10;
 export const MAX_CRYSTALS = 90;
 export const BODY_DAMAGE = 26;
 export const HEAD_DAMAGE = 52;
-export const WALK_SPEED = 5.6;
-export const SPRINT_SPEED = 9;
+export const WALK_SPEED = 6.3;
+export const SPRINT_SPEED = 10.2;
+export const SNEAK_SPEED = 3.2;
+export const SNEAK_SCALE = .8;
+export const MELT_BASE={y:.18,radius:.86,verticalScale:.38,head:false} as const;
+const HIT_REGIONS=[...SNOWBALLS,MELT_BASE] as const;
+export function postureScale(a:Actor):number{return a.sneaking?SNEAK_SCALE:1;}
+export function movementSpeed(input:PlayerInput):number{return input.sneak?SNEAK_SPEED:input.sprint?SPRINT_SPEED:WALK_SPEED;}
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '18';
+export const ARENA_MAP_VERSION = '19';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -609,13 +615,19 @@ export class Simulation {
   }
   isGrounded(actor: Actor): boolean { return actor.vy === 0 && Math.abs(actor.y - this.supportHeight(actor)) < 0.001; }
 
+  private setSneak(actor:Actor,wanted:boolean):void{
+    if(wanted){actor.sneaking=true;return;}
+    if(actor.sneaking&&this.nearbyObstacles(actor.x,actor.z).some(b=>b.height>actor.y+.001&&(b.bottom??0)<actor.y+BODY_HEIGHT-.001&&circleTouchesObstacle(actor.x,actor.z,BODY_RADIUS,b)))return;
+    actor.sneaking=false;
+  }
+
   private tryStep(actor: Actor, x: number, z: number, climb: boolean): boolean {
     const nearby=this.nearbyObstacles(x,z);
     if (this.online && nearby.some(b=>b.kind==='ice' && circleTouchesObstacle(x,z,BODY_RADIUS,b))) return false;
-    const hits = nearby.filter(b => b.height > actor.y + 0.001 && (b.bottom??0)<actor.y+BODY_HEIGHT-0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
+    const hits = nearby.filter(b => b.height > actor.y + 0.001 && (b.bottom??0)<actor.y+BODY_HEIGHT*postureScale(actor)-0.001 && circleTouchesObstacle(x, z, BODY_RADIUS, b));
     if (!hits.length) return true;
     const top = Math.max(...hits.map(b => b.height));
-    const room = () => !nearby.some(b=>b.height>top+.001&&(b.bottom??0)<top+BODY_HEIGHT-.001&&circleTouchesObstacle(x,z,BODY_RADIUS,b));
+    const room = () => !nearby.some(b=>b.height>top+.001&&(b.bottom??0)<top+BODY_HEIGHT*postureScale(actor)-.001&&circleTouchesObstacle(x,z,BODY_RADIUS,b));
     // Online low steps can be walked onto; higher floors require a jump.
     if (this.online && climb && actor.isPlayer && this.isGrounded(actor) && top - actor.y <= 0.85 && room()) { actor.y = top; return true; }
     // A jump into a nearby wall mantles up to 4m.
@@ -634,7 +646,7 @@ export class Simulation {
       for(const b of this.nearbyObstacles(actor.x,actor.z)){
         const bottom=b.bottom??0;
         if(bottom<=0||!circleTouchesObstacle(actor.x,actor.z,BODY_RADIUS,b))continue;
-        const ceiling=bottom-BODY_HEIGHT;
+        const ceiling=bottom-BODY_HEIGHT*postureScale(actor);
         if(actor.y<=ceiling+.001&&next>ceiling){next=Math.max(actor.y,ceiling);actor.vy=0;}
       }
     }
@@ -664,8 +676,11 @@ export class Simulation {
     }
     for (const actor of this.actors) {
       if (!actor.alive || actor.id === excludeId) continue;
-      for (const ball of SNOWBALLS) {
-        const distance = raySphere(origin, ray, { x: actor.x, y: ball.y + actor.y, z: actor.z }, ball.radius);
+      for (const ball of HIT_REGIONS) {
+        const pose=postureScale(actor),v='verticalScale' in ball?ball.verticalScale:1;
+        const transformed={x:ray.x,y:ray.y/(pose*v),z:ray.z};
+        const length=Math.hypot(transformed.x,transformed.y,transformed.z);
+        const distance=raySphere({x:origin.x,y:(origin.y-actor.y-ball.y*pose)/(pose*v),z:origin.z},normalise(transformed),{x:actor.x,y:0,z:actor.z},ball.radius)/length;
         if (distance < hit.distance) hit = { distance, actor, headshot: ball.head };
       }
     }
@@ -687,8 +702,9 @@ export class Simulation {
     }
     for(const a of this.actors){
       if(!a.alive||a.id===excludeId)continue;
-      for(const ball of SNOWBALLS){
-        const t=arcSphere(origin,ray,{x:a.x,y:a.y+ball.y,z:a.z},ball.radius,hit.distance);
+      for(const ball of HIT_REGIONS){
+        const pose=postureScale(a),v='verticalScale' in ball?ball.verticalScale:1;
+        const t=arcSphere({x:origin.x,y:(origin.y-a.y-ball.y*pose)/(pose*v),z:origin.z},{x:ray.x,y:ray.y/(pose*v),z:ray.z},{x:a.x,y:0,z:a.z},ball.radius,hit.distance,ARC_DROP/(pose*v));
         if(t<hit.distance)hit={distance:t,actor:a,headshot:ball.head};
       }
     }
@@ -718,7 +734,7 @@ export class Simulation {
   private fire(actor: Actor, ray: Vec3, aimOrigin?: Vec3): boolean {
     if (!actor.alive) return false;
     actor.shotsFired++;
-    const from: Vec3 = { x: actor.x, y: 1.72 + actor.y, z: actor.z };
+    const from: Vec3 = { x: actor.x, y: 1.72*postureScale(actor) + actor.y, z: actor.z };
     let firingDirection = normalise(ray);
     if (aimOrigin) {
       const cameraHit = this.trace(aimOrigin, firingDirection, actor.id);
@@ -739,7 +755,7 @@ export class Simulation {
     const shot:Shot={from,to:weapon==='sniper'?arcPoint(from,pellet,hit.distance):at(from,pellet,hit.distance),arcRise:weapon==='sniper'?ARC_DROP*hit.distance*hit.distance:0,weapon,impact:hit.distance<limit,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
     if(hit.actor){
       const target=hit.actor,hp=target.hp,shield=target.shield;
-      shot.hitHead={x:target.x,y:target.y+NAME_HEIGHT,z:target.z};
+      shot.hitHead={x:target.x,y:target.y+NAME_HEIGHT*postureScale(target),z:target.z};
       this.damage(target,hit.headshot?stats.head:stats.body,actor);
       shot.shieldDamage=shield-target.shield;
       shot.damage=shot.shieldDamage+hp-target.hp;
@@ -771,9 +787,10 @@ export class Simulation {
     const player = this.player;
     player.yaw = input.yaw;
     player.weapon=validWeapon(input.weapon??player.weapon);
+    this.setSneak(player,input.sneak===true);
     this.fall(player, dt);
     const magnitude = Math.hypot(input.moveX, input.moveZ), scale = magnitude > 1 ? 1 / magnitude : 1;
-    const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
+    const speed = movementSpeed({...input,sneak:player.sneaking});
     const forward = direction(input.yaw), right = { x: Math.cos(input.yaw), z: -Math.sin(input.yaw) };
     this.move(player, (right.x * input.moveX + forward.x * input.moveZ) * scale * speed * dt,
       (right.z * input.moveX + forward.z * input.moveZ) * scale * speed * dt, true);
@@ -840,7 +857,7 @@ export class Simulation {
         if(distance>best){best=distance;actor.x=x;actor.z=z;}
       }
     }
-    actor.y=0;actor.vy=0;actor.hp=100;actor.shield=0;actor.alive=true;delete actor.death;
+    actor.y=0;actor.vy=0;actor.sneaking=false;actor.hp=100;actor.shield=0;actor.alive=true;delete actor.death;
     this.onlineCooldown.set(actor.id,0.5);
   }
 
@@ -851,8 +868,9 @@ export class Simulation {
     dt=Math.min(dt,.1);
     const yaw=input.yaw;
     a.yaw=yaw;
+    this.setSneak(a,input.sneak===true);
     if(input.jump&&this.isGrounded(a))a.vy=7.2;
-    const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=input.sprint?SPRINT_SPEED:WALK_SPEED;
+    const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=movementSpeed({...input,sneak:a.sneaking});
     const fw=direction(yaw), right={x:Math.cos(yaw),z:-Math.sin(yaw)};
     // Position-derived ladder shared by prediction and authoritative simulation.
     if(this.online&&atLighthouseLadder(a)&&this.obstacles.some(o=>o.finish==='lantern')){
@@ -898,7 +916,7 @@ export class Simulation {
         // Reconstruct shoulder camera and collision on the server.
         let origin:Vec3|undefined;
         if(!input.firstPerson&&!(a.weapon==='sniper'&&'scoped' in input&&input.scoped)){
-          const anchor={x:a.x,y:a.y+2.32,z:a.z};
+          const anchor={x:a.x,y:a.y+2.32*postureScale(a),z:a.z};
           const desired={x:anchor.x-ray.x*5.8+Math.cos(yaw)*0.7,y:Math.max(0.55,anchor.y-ray.y*5.8+0.5),z:anchor.z-ray.z*5.8-Math.sin(yaw)*0.7};
           const offset={x:desired.x-anchor.x,y:desired.y-anchor.y,z:desired.z-anchor.z};
           let distance=Math.hypot(offset.x,offset.y,offset.z);
@@ -958,7 +976,7 @@ export class Simulation {
     actor.yaw = Math.atan2(-dx, -dz);
     if (distance < 48 && brain.cooldown <= 0) {
       const aimHead = this.random() < 0.12;
-      const aim = normalise({ x: target.x - actor.x, y: (aimHead ? SNOWBALLS[2].y : SNOWBALLS[1].y) + target.y - actor.y - 1.72, z: target.z - actor.z });
+      const aim = normalise({ x: target.x - actor.x, y: (aimHead ? SNOWBALLS[2].y : SNOWBALLS[1].y)*postureScale(target) + target.y - actor.y - 1.72, z: target.z - actor.z });
       const visible = this.trace({ x: actor.x, y: 1.72 + actor.y, z: actor.z }, aim, actor.id, distance + 1).actor?.id === target.id;
       brain.cooldown = 1 + this.random() * 0.8;
       if (visible) {
