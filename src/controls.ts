@@ -23,6 +23,9 @@ export class Controls {
   private joyX = 0;
   private joyY = 0;
   private joystickSprint = false;
+  private sneakToggle=false;
+  private moveTap:{x:number;y:number;at:number;valid:boolean}|null=null;
+  get sneaking():boolean{return this.enabled&&this.sneakToggle;}
   private jumpPending = false;
   private scopeToggle = false;
   private scopeAllowed=false;
@@ -98,7 +101,7 @@ export class Controls {
   }
 
   get sprint(): boolean {
-    return this.enabled && (this.joystickSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
+    return this.enabled && !this.sneaking && (this.joystickSprint || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight'));
   }
 
   consumeJump(): boolean {
@@ -157,6 +160,8 @@ export class Controls {
     event.preventDefault();
     event.stopPropagation();
     this.movePointer = event.pointerId;
+    const b=this.joystick.getBoundingClientRect();
+    this.moveTap={x:event.clientX,y:event.clientY,at:performance.now(),valid:Math.hypot(event.clientX-b.left-b.width/2,event.clientY-b.top-b.height/2)<Math.min(b.width,b.height)*.17};
     this.capture(this.joystick, event.pointerId);
     this.updateJoystick(event);
   };
@@ -255,6 +260,7 @@ export class Controls {
   private onPointerMove = (event: PointerEvent): void => {
     if (!this.enabled) return;
     if (event.pointerId === this.movePointer) {
+      if(this.moveTap&&Math.hypot(event.clientX-this.moveTap.x,event.clientY-this.moveTap.y)>9)this.moveTap.valid=false;
       if (event.cancelable) event.preventDefault();
       this.updateJoystick(event);
       return;
@@ -289,6 +295,7 @@ export class Controls {
   }
 
   private onPointerUp = (event: PointerEvent): void => {
+    if(event.pointerId===this.movePointer&&this.moveTap?.valid&&performance.now()-this.moveTap.at<280&&Math.hypot(event.clientX-this.moveTap.x,event.clientY-this.moveTap.y)<=9)this.sneakToggle=!this.sneakToggle;
     this.releasePointer(event.pointerId);
   };
 
@@ -299,6 +306,7 @@ export class Controls {
   private releasePointer(pointerId: number): void {
     if (pointerId === this.movePointer) {
       this.movePointer = null;
+      this.moveTap=null;
       this.joyX = 0;
       this.joyY = 0;
       this.joystickSprint = false;
@@ -312,9 +320,10 @@ export class Controls {
   private onKeyDown = (event: KeyboardEvent): void => {
     if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey || (event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable]'))) return;
     if(event.code==='Space'&&event.target instanceof Element&&event.target.closest('#presence button'))return;
-    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(event.code)) return;
+    if (!['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space','KeyC'].includes(event.code)) return;
     event.preventDefault();
     this.keys.add(event.code);
+    if(event.code==='KeyC'&&!event.repeat)this.sneakToggle=!this.sneakToggle;
     if (event.code === 'Space' && !event.repeat) this.jumpPending = true;
     this.updateButtons();
   };
@@ -335,6 +344,7 @@ export class Controls {
 
   private clearInput = (): void => {
     this.keys.clear();
+    this.sneakToggle=false;this.moveTap=null;
     this.movePointer = null;
     this.lookPointer = null;
     this.firePointer = null;
@@ -352,6 +362,7 @@ export class Controls {
 
   private updateButtons(): void {
     this.joystick.classList.toggle('is-sprinting', this.sprint);
+    this.joystick.classList.toggle('is-sneaking',this.sneaking);
     this.fireButton.classList.toggle('active', this.firing);
     this.scopeButton.classList.toggle('is-active', this.scoped);
     this.scopeButton.setAttribute('aria-pressed', String(this.scoped));

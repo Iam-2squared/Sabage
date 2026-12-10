@@ -453,10 +453,10 @@ function boot() {
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;presentation.accept(simulation.actors,snap.elapsed,client.snapshotReceivedAt);ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
         if(simulation.actors.length)updateSpectating();
-        if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped,firstPerson,weapon:selectedWeapon});}
+        if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,sneak:controls.sneaking,jump:controls.consumeJump(),scoped:controls.scoped,firstPerson,weapon:selectedWeapon});}
         if(simulation.actors.length){
           const hits=client.drainHits();
-          const visual=presentation.sample(simulation,simulation.player.id,now,dt,observing?{...IDLE_INPUT,yaw:simulation.player.yaw}:{...IDLE_INPUT,moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:controls.pitch,sprint:controls.sprint});
+          const visual=presentation.sample(simulation,simulation.player.id,now,dt,observing?{...IDLE_INPUT,yaw:simulation.player.yaw}:{...IDLE_INPUT,moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:controls.pitch,sprint:controls.sprint,sneak:controls.sneaking});
           const self=visual.actors[0]??simulation.player;
           if(!observing)self.weapon=selectedWeapon;
           if(!observing){damageLabels.add(hits,self.id);radar.update(self,visual.actors,controls.yaw);}
@@ -472,7 +472,7 @@ function boot() {
       const jump = dt > 0 && controls.consumeJump();
       const wasGrounded = simulation.isGrounded(simulation.player);
       simulation.update(dt, { moveX: controls.moveX, moveZ: controls.moveY, yaw: controls.yaw, pitch: controls.pitch,
-        shoot: controls.firing, sprint: controls.sprint, jump, weapon:selectedWeapon,
+        shoot: controls.firing, sprint: controls.sprint, sneak:controls.sneaking, jump, weapon:selectedWeapon,
         aimOrigin: aim.origin, aimDirection: aim.direction });
       if (jump && wasGrounded && simulation.player.vy > 0) audio.play('jump');
       updateHud(now);
