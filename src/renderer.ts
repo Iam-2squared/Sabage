@@ -334,7 +334,7 @@ export class GameRenderer {
     return distance;
   }
 
-  render(sim: Simulation, yaw: number, pitch: number, dt: number, kick = 0, scoped = false, follow?:Actor, renderActors:readonly Actor[]=sim.actors, visualElapsed=sim.elapsed, firstPerson=false): void {
+  render(sim: Simulation, yaw: number, pitch: number, dt: number, _kick = 0, scoped = false, follow?:Actor, renderActors:readonly Actor[]=sim.actors, visualElapsed=sim.elapsed, firstPerson=false): void {
     if (sim !== this.previousSimulation) {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
@@ -358,9 +358,9 @@ export class GameRenderer {
       const shadow = group.getObjectByName('ground-shadow');
       if (shadow) shadow.position.y = sim.supportHeight(actor) + 0.025 - actor.y;
       const gun = group.getObjectByName('gun-'+validWeapon(actor.weapon));
-      if (gun) gun.position.z = -0.54 + (actor.isPlayer ? kick * 0.35 : 0);
+      if (gun) gun.position.z = -0.54;
       group.rotation.y = actor.yaw;
-      group.rotation.x = actor.isPlayer ? -kick * 0.08 : 0;
+      group.rotation.x = 0;
       if(!group.visible)continue;
       // Conservative sphere covers the entire opaque snowman including its gun.
       this.actorBounds.center.set(actor.x,actor.y+1.7,actor.z);

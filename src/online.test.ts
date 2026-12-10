@@ -8,6 +8,7 @@ describe('continuous online arena',()=>{
       for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
       s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon,shoot:true,firstPerson:true}]]));
       expect(s.shots[0].weapon).toBe(weapon);
+      expect(a.x).toBe(0);expect(a.z).toBe(50);
       if(weapon==='sniper')expect(s.shots[0].arcRise).toBeGreaterThan(0);
       else expect(s.shots[0].arcRise).toBe(0);
       if(weapon==='assault'){expect(s.shots[0].hitId).toBe(b.id);expect(s.shots[0].to.y).toBeCloseTo(1.72);}
@@ -61,7 +62,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('17');
+    expect(ARENA_MAP_VERSION).toBe('18');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);

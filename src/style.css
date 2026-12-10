@@ -330,3 +330,6 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 
 #scope[hidden]{display:none!important}
 #battle-screen:not(.spectating) #weapon-bar .weapon-slot{pointer-events:auto}
+
+/* Independent second-finger weapon selection, without browser gesture synthesis. */
+#weapon-bar,.weapon-slot{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

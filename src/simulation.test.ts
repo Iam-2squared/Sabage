@@ -166,7 +166,7 @@ describe('jump', () => {
   });
 });
 
-describe('shield, climbing and recoil', () => {
+describe('shield, climbing and recoil-free shooting', () => {
   it('starts with 48 obstacles and 32 valid crystals; spawns fresh items every ten seconds', () => {
     const sim = new Simulation(73);
     expect(sim.obstacles).toHaveLength(48);
@@ -209,14 +209,14 @@ describe('shield, climbing and recoil', () => {
     sim.update(1,{...IDLE_INPUT,moveZ:1});
     sim.update(1); expect(sim.player.y).toBe(0);
   });
-  it('moves the actual player backward only when firing and respects cover', () => {
+  it('never displaces the player when firing, including next to cover', () => {
     const sim = duel();
     sim.update(0.01,{...IDLE_INPUT,shoot:true});
-    expect(sim.player.z).toBeCloseTo(0.24);
+    expect(sim.player.z).toBe(0);expect(sim.player.x).toBe(0);expect(sim.player.shotsFired).toBe(1);
     const stopped = duel();
     stopped.obstacles=[{x:0,z:BODY_RADIUS+.52,width:4,depth:1,height:3}];
     stopped.update(0.01,{...IDLE_INPUT,shoot:true});
-    expect(stopped.player.z).toBeLessThanOrEqual(0.021);
+    expect(stopped.player.z).toBe(0);
     expect(circleTouchesObstacle(stopped.player.x,stopped.player.z,0.74,stopped.obstacles[0])).toBe(false);
   });
 });
