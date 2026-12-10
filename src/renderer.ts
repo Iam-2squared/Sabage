@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor } from './simulation';
+import { validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor, type Shot } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails, fortressArt } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
-type Tracer = { line: THREE.Line; life: number };
+type Tracer = { shot:Shot; age:number; duration:number; length:number; flash:Point };
 
 /** Small seamless, mipmapped color maps; generated once, no asset requests,
  * extra geometry, shadow passes or postprocessing. */
@@ -57,6 +57,14 @@ export class GameRenderer {
   private readonly boundaryWall: THREE.Mesh;
   private readonly zoneMaterial: THREE.ShaderMaterial;
   private readonly tracers: Tracer[] = [];
+  private readonly streaks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,5),new THREE.MeshBasicMaterial({color:0xffffff}),64);
+  private readonly glow = new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,5),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending}),64);
+  private readonly bursts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending}),128);
+  private readonly fxPose=new THREE.Object3D();
+  private readonly fxA=new THREE.Vector3();
+  private readonly fxB=new THREE.Vector3();
+  private readonly fxAxis=new THREE.Vector3(0,1,0);
+  private readonly fxColor=new THREE.Color();
   private previousSimulation: Simulation | null = null;
   private lastShots: unknown = null;
   private readonly disposables: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[] = [];
@@ -145,6 +153,10 @@ export class GameRenderer {
     this.disposables.push(boundaryGeometry, boundaryMaterial, wallGeometry, wallMaterial,
       this.snowGeometry, this.accessoryGeometry, this.gunGeometry, this.pumpGeometry, this.sniperGeometry, this.snow, this.accessoryMaterial, this.shadowGeometry, this.shadowMaterial);
     this.disposables.push(this.crystalGeometry, this.crystalMaterial);
+    for(const batch of [this.streaks,this.glow,this.bursts]){
+      batch.count=0;batch.frustumCulled=false;batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scene.add(batch);this.disposables.push(batch.geometry,batch.material);
+    }
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.container);
     this.resize();
@@ -330,7 +342,7 @@ export class GameRenderer {
       this.crystalBatch.count=0;
       this.previousSimulation = sim;
       this.lastShots = null;
-      for (const tracer of this.tracers) { tracer.life = 0; tracer.line.visible = false; }
+      this.tracers.length=0;
     }
     this.updateCamera(sim,yaw,pitch,scoped,follow??renderActors[0],firstPerson);
     this.viewMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse);
@@ -375,38 +387,57 @@ export class GameRenderer {
     this.boundary.scale.setScalar(Math.max(sim.safeRadius, 0.01));
     this.boundaryWall.scale.set(Math.max(sim.safeRadius, 0.01), 1, Math.max(sim.safeRadius, 0.01));
 
-    const player = sim.player;
-
-    for (const tracer of this.tracers) {
-      tracer.life -= dt;
-      tracer.line.visible = tracer.life > 0;
+    // Cosmetic flight only: server damage remains instantaneous and final.
+    // A fixed budget of three instanced batches, no per-shot lights or meshes.
+    for(let i=this.tracers.length-1;i>=0;i--){
+      const t=this.tracers[i];t.age+=dt;if(t.age>t.duration+.075)this.tracers.splice(i,1);
     }
-    if (this.lastShots !== sim.shots) {
-      this.lastShots = sim.shots;
-      for (const shot of sim.shots) {
-        let tracer = this.tracers.find((item) => item.life <= 0);
-        if (!tracer && this.tracers.length < 36) {
-          const geometry = new THREE.BufferGeometry().setFromPoints(Array.from({length:9},()=>new THREE.Vector3()));
-          const material = new THREE.LineBasicMaterial({ color: 0xffd89b, transparent: true, opacity: 0.8, depthWrite: false });
-          const line = new THREE.Line(geometry, material);
-          this.scene.add(line);
-          tracer = { line, life: 0 };
-          this.tracers.push(tracer);
-          this.disposables.push(geometry, material);
-        }
-        if (tracer) {
-          const position = tracer.line.geometry.getAttribute('position');
-          for(let i=0;i<=8;i++){
-            const t=i/8;
-            position.setXYZ(i,shot.from.x+(shot.to.x-shot.from.x)*t,shot.from.y+(shot.to.y-shot.from.y)*t+(shot.arcRise??0)*t*(1-t),shot.from.z+(shot.to.z-shot.from.z)*t);
-          }
-          position.needsUpdate = true;
-          tracer.line.geometry.computeBoundingSphere();
-          tracer.life = 0.08;
-          tracer.line.visible = true;
-          (tracer.line.material as THREE.LineBasicMaterial).color.set(shot.shooterId === player.id ? 0xc8fff3 : 0xffb587);
+    if(this.lastShots!==sim.shots){
+      this.lastShots=sim.shots;
+      for(const shot of sim.shots){
+        const length=Math.hypot(shot.to.x-shot.from.x,shot.to.y-shot.from.y,shot.to.z-shot.from.z);
+        if(!Number.isFinite(length)||length<.001)continue;
+        if(this.tracers.length>=64)this.tracers.shift();
+        const duration=Math.max(.035,Math.min(.30,length/(shot.weapon==='sniper'?520:430)));
+        const actor=renderActors.find(a=>a.id===shot.shooterId);
+        // Start a visual flash near the held muzzle. Do not alter the ray.
+        const flash=actor?{x:shot.from.x+Math.cos(actor.yaw)*.80-Math.sin(actor.yaw)*.85,y:shot.from.y+.10,z:shot.from.z-Math.sin(actor.yaw)*.80-Math.cos(actor.yaw)*.85}:shot.from;
+        this.tracers.push({shot,age:.008,duration,length,flash});
+      }
+    }
+    this.streaks.count=this.glow.count=this.bursts.count=0;
+    const fxPose=this.fxPose,a=this.fxA,b=this.fxB,color=this.fxColor;
+    const point=(shot:Shot,t:number,v:THREE.Vector3)=>v.set(shot.from.x+(shot.to.x-shot.from.x)*t,shot.from.y+(shot.to.y-shot.from.y)*t+(shot.arcRise??0)*t*(1-t),shot.from.z+(shot.to.z-shot.from.z)*t);
+    const burst=(p:Point,r:number,c:number)=>{
+      if(this.bursts.count>=128)return;
+      fxPose.position.set(p.x,p.y,p.z);fxPose.quaternion.identity();fxPose.scale.setScalar(r);fxPose.updateMatrix();
+      const n=this.bursts.count++;this.bursts.setMatrixAt(n,fxPose.matrix);this.bursts.setColorAt(n,color.setHex(c));
+    };
+    const flashed=new Set<number>();
+    for(const t of this.tracers){
+      const {shot,age,duration,length}=t;
+      const front=Math.min(1,age/duration),back=Math.max(0,front-Math.min(.85,(shot.weapon==='sniper'?10:5)/length));
+      if(age<=duration&&this.streaks.count<64){
+        point(shot,back,a);point(shot,front,b);const span=a.distanceTo(b);
+        if(span>.001){
+          fxPose.position.copy(a).lerp(b,.5);fxPose.quaternion.setFromUnitVectors(this.fxAxis,b.sub(a).normalize());
+          const w=shot.weapon==='pump'?.022:shot.weapon==='sniper'?.037:.028;
+          fxPose.scale.set(w,span,w);fxPose.updateMatrix();
+          const n=this.streaks.count++;this.streaks.setMatrixAt(n,fxPose.matrix);this.streaks.setColorAt(n,color.setHex(0xffe9b0));
+          fxPose.scale.set(w*3,span,w*3);fxPose.updateMatrix();
+          const g=this.glow.count++;this.glow.setMatrixAt(g,fxPose.matrix);this.glow.setColorAt(g,color.setHex(0xffa52a));
         }
       }
+      if(age<.055&&!flashed.has(shot.shooterId)){
+        flashed.add(shot.shooterId);burst(t.flash,.13+.22*(1-age/.055),0xffc45b);
+      }
+      if(shot.impact&&age>=duration){
+        const k=Math.max(0,1-(age-duration)/.075);
+        burst(shot.to,.08+.16*k,(shot.shieldDamage??0)>0?0x56c5ff:0xffd6a0);
+      }
+    }
+    for(const batch of [this.streaks,this.glow,this.bursts]){
+      batch.instanceMatrix.needsUpdate=true;if(batch.instanceColor)batch.instanceColor.needsUpdate=true;
     }
     this.renderer.render(this.scene, this.camera);
   }

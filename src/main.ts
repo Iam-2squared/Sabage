@@ -172,6 +172,7 @@ function boot() {
   let selectedWeapon:WeaponType='assault';
   const weaponSlots=[...document.querySelectorAll<HTMLButtonElement>('[data-weapon]')];
   function selectWeapon(weapon:WeaponType){
+    if(selectedWeapon!==weapon)controls.setScopeAllowed(weapon==='sniper');
     selectedWeapon=weapon;
     for(const button of weaponSlots)button.setAttribute('aria-pressed',String(button.dataset.weapon===weapon));
   }
@@ -366,10 +367,10 @@ function boot() {
     }
     const outside = !client && Math.hypot(player.x, player.z) > simulation.safeRadius;
     element('zone-warning').hidden = !outside;
+    let playedFire=false;
     for (const shot of simulation.shots) {
       if (shot.shooterId === player.id) {
-        recoil = 1;
-        audio.play('fire');
+        if(!playedFire){recoil=1;audio.play('fire');playedFire=true;}
         if (shot.hitId !== null) audio.play('hit');
       }
       if (shot.shooterId === player.id && shot.hitId !== null) {
@@ -439,7 +440,7 @@ function boot() {
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;presentation.accept(simulation.actors,snap.elapsed,client.snapshotReceivedAt);ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
         if(simulation.actors.length)updateSpectating();
-        if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped,weapon:selectedWeapon});}
+        if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,jump:controls.consumeJump(),scoped:controls.scoped,firstPerson,weapon:selectedWeapon});}
         if(simulation.actors.length){
           const hits=client.drainHits();
           const visual=presentation.sample(simulation,simulation.player.id,now,dt,observing?{...IDLE_INPUT,yaw:simulation.player.yaw}:{...IDLE_INPUT,moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:controls.pitch,sprint:controls.sprint});

@@ -59,6 +59,7 @@ test.describe('mobile landscape', () => {
 
   test('landscape sizes keep HP and radar clear of the controls and counters without AMMO', async ({ page }) => {
     await start(page, true);
+    await page.locator('[data-weapon=sniper]').tap();
     for (const [width, height] of [[568, 320], [667, 320], [740, 360], [844, 390]]) {
       await page.setViewportSize({ width, height });
       await expect(page.locator('.ammo-panel')).toHaveCount(0);
@@ -215,13 +216,16 @@ test.describe('mobile landscape', () => {
     await start(page, true); await isolateControls(page);
     await expect(page.locator('#reload')).toHaveCount(0);
     await expect(page.locator('#ammo')).toHaveCount(0);
+    await expect(page.locator('#scope')).toBeHidden();
+    await page.locator('[data-weapon=sniper]').tap();
+    await expect(page.locator('#scope')).toBeVisible();
     await page.locator('#scope').tap();
     await expect(page.locator('#scope')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('#scope-mask')).toBeVisible();
     await expect.poll(() => page.evaluate(() => (window as any).__SABAGE__.renderer.camera.fov)).toBe(30);
     const cdp=await context.newCDPSession(page), fire=await center(page,'#fire');
     await touch(cdp,'touchStart',[{id:1,...fire}]);
-    await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(2);
+    await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(0);
     await touch(cdp,'touchEnd',[]);
     await page.locator('#scope').tap();
     await expect(page.locator('#scope-mask')).toBeHidden();
@@ -246,6 +250,7 @@ test.describe('mobile landscape', () => {
     expect((await cameraState()).fov).toBe(66);
     expect((await cameraState()).visible).toBe(false);
     await expect(page.locator('#player-names .own-name')).toHaveCount(0);
+    await page.locator('[data-weapon=sniper]').tap();
     await page.locator('#scope').tap();
     await expect.poll(async()=> (await cameraState()).fov).toBe(30);
     await page.locator('#scope').tap();
@@ -292,6 +297,7 @@ test.describe('mobile landscape', () => {
     await expect(enemy).toBeHidden();
     await page.evaluate(()=>{(window as any).__SABAGE__.simulation.obstacles=[];});
     await expect(enemy).toBeVisible();
+    await page.locator('[data-weapon=sniper]').tap();
     await page.locator('#scope').tap();await expect(own).toHaveCount(0);
     await page.locator('#scope').tap();await expect(own).toBeVisible();
     await page.evaluate(()=>{(window as any).__SABAGE__.simulation.actors[1].alive=false;});
@@ -307,7 +313,7 @@ test.describe('mobile landscape', () => {
     await page.emulateMedia({reducedMotion:'reduce'});
     await start(page,true);await isolateControls(page);
     await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;s.bot=()=>{};const b=s.actors[1];b.x=0;b.z=-8;b.shield=10;b.hp=100;b.alive=true;s.actors.slice(2).forEach((a:any)=>a.alive=false);c.pitch=0;c.yaw=0;});
-    await page.locator('#scope').tap();
+    await page.locator('#view-toggle').tap();
     const cdp=await page.context().newCDPSession(page),fire=await center(page,'#fire');
     await touch(cdp,'touchStart',[{id:1,...fire}]);
     const blue=page.locator('#damage-numbers .shield-damage').first(),grey=page.locator('#damage-numbers .hp-damage').first();
@@ -402,6 +408,7 @@ test.describe('desktop support', () => {
     await page.mouse.down({button:'left'});
     await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(0);
     // Scope while left fire is held: mouse button chording must not cancel shooting.
+    await page.keyboard.press('Digit3');
     await page.mouse.down({button:'right'});
     await page.mouse.up({button:'right'});
     await expect(page.locator('#scope-mask')).toBeVisible();
@@ -453,6 +460,20 @@ test('three square weapon buttons switch on touch and numeric keys',async({page}
   await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('pump');
   await page.keyboard.press('Digit3');
   await expect(page.locator('[data-weapon=sniper]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#scope')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('sniper');
   expect(await page.locator('#weapon-bar img').evaluateAll(imgs=>imgs.every(i=>(i as HTMLImageElement).complete&&(i as HTMLImageElement).naturalWidth===56))).toBe(true);
+});
+
+
+test('leaving sniper immediately closes scope and blocks right-click on other weapons',async({page})=>{
+  await page.addInitScript(()=>{HTMLElement.prototype.requestPointerLock=()=>Promise.reject(new Error('test'));});
+  await start(page);await isolateControls(page);
+  await expect(page.locator('#scope')).toBeHidden();
+  await page.keyboard.press('Digit3');
+  await page.mouse.click(750,140,{button:'right'});
+  await expect(page.locator('#scope-mask')).toBeVisible();
+  await page.keyboard.press('Digit2');
+  await expect(page.locator('#scope-mask')).toBeHidden();await expect(page.locator('#scope')).toBeHidden();
+  await page.mouse.click(750,140,{button:'right'});await expect(page.locator('#scope-mask')).toBeHidden();
 });

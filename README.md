@@ -42,3 +42,5 @@ Map 14: rounded three-lobe snowman rebuilt from shared hit spheres (radii 0.87/0
 Map 15: each glacier corner fort grows from 32×32m to 40×40m, with four floors stepping 40/37/34/31m. Added interior partition clusters, differentiated stone/wood/paint colors, opaque window reveals, broad fascias and rooftop gables. The cave and snow ridge are relocated to avoid larger footprints. Existing ladder, islands and player collision remain. Architectural detail is merged and the gables are visual-only above the solid roof hut.
 
 Map 16: staggered internal stairs alternate two lanes, larger floor openings and cleared roof exits. Three selectable weapons (assault/pump/sniper) on touch or keys 1–3, with user-provided resized HUD images and server-controlled damage/rate. Compact left HUD. Actual device performance remains unmeasured.
+
+Map 17: sniper-only scope, straight assault/pump rays and shallow sniper arc. Three instanced cosmetic batches for moving warm tracers, muzzle flashes and hit bursts (blue for shields). Hits remain immediate/server authoritative. Empty sky visuals limited to 450m. Device FPS unmeasured.

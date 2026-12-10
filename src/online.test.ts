@@ -1,13 +1,25 @@
 import {describe,it,expect} from 'vitest';
 import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,stairNormal,validWeapon,WEAPONS,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
 describe('continuous online arena',()=>{
+  it('fires straight assault and pump shots, while sniper retains the shallow arc',()=>{
+    for(const weapon of ['assault','pump','sniper'] as const){
+      const s=new Simulation(4,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
+      Object.assign(a,{x:0,y:0,z:50});Object.assign(b,{x:0,y:0,z:-50});
+      for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
+      s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon,shoot:true,firstPerson:true}]]));
+      expect(s.shots[0].weapon).toBe(weapon);
+      if(weapon==='sniper')expect(s.shots[0].arcRise).toBeGreaterThan(0);
+      else expect(s.shots[0].arcRise).toBe(0);
+      if(weapon==='assault'){expect(s.shots[0].hitId).toBe(b.id);expect(s.shots[0].to.y).toBeCloseTo(1.72);}
+    }
+  });
   it('selects authoritative weapons, changes fire rate and prevents cooldown bypass',()=>{
     expect(validWeapon('invalid')).toBe('assault');
     for(const weapon of ['assault','pump','sniper'] as const){
       const s=new Simulation(7,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
       Object.assign(a,{x:0,z:0,y:0});Object.assign(b,{x:0,z:-3,y:0,hp:100,shield:100});
       for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
-      const fire=(w:typeof weapon)=>s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:w,shoot:true,scoped:true}]]));
+      const fire=(w:typeof weapon)=>s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:w,shoot:true,scoped:true,firstPerson:true}]]));
       fire(weapon);expect(a.weapon).toBe(weapon);expect(a.shotsFired).toBe(1);
       expect(s.shots).toHaveLength(WEAPONS[weapon].pellets);
       expect(b.hp+b.shield).toBeLessThan(200);
@@ -18,8 +30,8 @@ describe('continuous online arena',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
     const a=s.joinOnline(7),b=s.joinOnline();s.obstacles=[];s.crystals=[];
     a.x=0;a.z=0;b.x=0;b.z=-5;b.hp=26;
-    s.stepOnline(0.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));
-    for(let i=0;i<6;i++)s.stepOnline(0.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));
+    s.stepOnline(0.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true,firstPerson:true}]]));
+    for(let i=0;i<6;i++)s.stepOnline(0.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true,firstPerson:true}]]));
     expect(a.kills).toBe(8);expect(b.alive).toBe(false);expect(s.result).toBeNull();
     for(let i=0;i<20;i++)s.stepOnline(0.1,new Map());
     expect(b.alive).toBe(false);
@@ -49,7 +61,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('16');
+    expect(ARENA_MAP_VERSION).toBe('17');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -209,19 +221,19 @@ it('online hits carry authoritative shield and HP damage and head position',()=>
   const s=new Simulation(42,true),a=s.joinOnline(),b=s.joinOnline();
   s.obstacles=[];s.crystals=[];a.x=0;a.z=0;b.x=0;b.z=-5;b.shield=10;
   let hit;
-  for(let i=0;i<8&&!hit;i++){s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));hit=s.shots.find(s=>s.hitId===b.id);}
+  for(let i=0;i<8&&!hit;i++){s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true,firstPerson:true}]]));hit=s.shots.find(s=>s.hitId===b.id);}
   expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:10,hitHead:{x:0,y:NAME_HEIGHT,z:-5}});
   expect(b.hp).toBe(84);expect(b.shield).toBe(0);
 });
 
-it('authoritative online shot reaches 160m with gentle drop, no distance damage reduction',()=>{
+it('authoritative assault reaches 160m straight, with no distance damage reduction',()=>{
   const s=new Simulation(43,true),a=s.joinOnline(),b=s.joinOnline();
   s.obstacles=[];s.crystals=[];a.x=0;a.z=80;b.x=0;b.z=-80;
   let hit;
-  for(let i=0;i<8&&!hit;i++){s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));hit=s.shots.find(x=>x.hitId===b.id);}
+  for(let i=0;i<8&&!hit;i++){s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true,firstPerson:true}]]));hit=s.shots.find(x=>x.hitId===b.id);}
   expect(hit).toMatchObject({shooterId:a.id,hitId:b.id,damage:26,shieldDamage:0});
   expect(b.hp).toBe(74);
-  expect(hit!.arcRise).toBeGreaterThan(.5);
+  expect(hit!.arcRise).toBe(0);
 });
 
 describe('second-tier industrial parkour',()=>{
@@ -323,7 +335,7 @@ describe('second-tier industrial parkour',()=>{
       // grounded at the selected real-map positions until it expires.
       for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
       expect(s.isGrounded(a)).toBe(true);expect(s.isGrounded(b)).toBe(true);
-      s.stepOnline(.01,new Map([[a.id,{...IDLE_INPUT,yaw,pitch,shoot:true,scoped:true}]]));
+      s.stepOnline(.01,new Map([[a.id,{...IDLE_INPUT,yaw,pitch,shoot:true,scoped:true,firstPerson:true}]]));
       expect(s.shots.find(shot=>shot.shooterId===a.id)?.hitId).toBe(b.id);
       expect(b.alive).toBe(false);expect(a.kills).toBe(1);
     }
@@ -358,7 +370,7 @@ describe('authoritative kill feed and skipable kill camera',()=>{
   function lethal(){
     const s=new Simulation(4,true),a=s.joinOnline(),b=s.joinOnline();
     s.obstacles=[];s.crystals=[];a.displayName='Killer';b.displayName='Victim';a.x=a.y=a.z=0;b.x=b.y=0;b.z=-5;b.hp=26;
-    for(let i=0;i<10&&b.alive;i++)s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true}]]));
+    for(let i=0;i<10&&b.alive;i++)s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,shoot:true,scoped:true,firstPerson:true}]]));
     expect(b.alive).toBe(false);return {s,a,b};
   }
   it('emits exactly one named event and waits five simulation seconds before automatic respawn',()=>{

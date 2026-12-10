@@ -22,7 +22,7 @@ async function kgs(env:Env,op:string,body:unknown){
 function validMember(m:Member){return typeof m?.id==='string'&&m.id.length>0&&m.id.length<=128&&typeof m.name==='string'&&m.name.length<=120;}
 function sessionCookie(t:string,age:number){return cookieName+'='+t+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;}
 function inputValue(v:unknown,lo:number,hi:number){return typeof v==='number'&&Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):0;}
-export function sanitizeInput(v:any):Input{return{moveX:inputValue(v?.moveX,-1,1),moveZ:inputValue(v?.moveZ,-1,1),yaw:inputValue(v?.yaw,-Math.PI*2,Math.PI*2),pitch:inputValue(v?.pitch,-0.85,0.95),weapon:validWeapon(v?.weapon),shoot:v?.shoot===true,sprint:v?.sprint===true,jump:v?.jump===true,scoped:v?.scoped===true,skipDeathId:Number.isSafeInteger(v?.skipDeathId)&&v.skipDeathId>0?v.skipDeathId:undefined};}
+export function sanitizeInput(v:any):Input{return{moveX:inputValue(v?.moveX,-1,1),moveZ:inputValue(v?.moveZ,-1,1),yaw:inputValue(v?.yaw,-Math.PI*2,Math.PI*2),pitch:inputValue(v?.pitch,-0.85,0.95),weapon:validWeapon(v?.weapon),shoot:v?.shoot===true,sprint:v?.sprint===true,jump:v?.jump===true,scoped:validWeapon(v?.weapon)==='sniper'&&v?.scoped===true,firstPerson:v?.firstPerson===true,skipDeathId:Number.isSafeInteger(v?.skipDeathId)&&v.skipDeathId>0?v.skipDeathId:undefined};}
 export default {async fetch(req:Request,env:Env):Promise<Response>{
   const url=new URL(req.url),p=url.pathname;
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);

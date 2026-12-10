@@ -25,7 +25,11 @@ export class Controls {
   private joystickSprint = false;
   private jumpPending = false;
   private scopeToggle = false;
-  get scoped(): boolean { return this.enabled && this.scopeToggle; }
+  private scopeAllowed=false;
+  get scoped(): boolean { return this.enabled && this.scopeAllowed && this.scopeToggle; }
+  setScopeAllowed(allowed:boolean):void{
+    this.scopeAllowed=allowed;this.scopeToggle=false;this.scopeButton.hidden=!allowed;this.updateButtons();
+  }
 
   constructor(private readonly root: HTMLElement) {
     const required = (id: string): HTMLElement => {
@@ -39,6 +43,7 @@ export class Controls {
     this.fireButton = required('fire');
     this.jumpButton = required('jump');
     this.scopeButton = required('scope');
+    this.scopeButton.hidden=true;
     root.style.touchAction = 'none';
     root.style.userSelect = 'none';
     for (const element of [this.joystick, this.lookPad, this.fireButton, this.jumpButton, this.scopeButton]) {
@@ -190,7 +195,7 @@ export class Controls {
     event.preventDefault();
     this.requestMouseLock();
     if (event.button === 0) this.mouseFiring = true;
-    else this.scopeToggle = !this.scopeToggle;
+    else if(this.scopeAllowed) this.scopeToggle = !this.scopeToggle;
     this.updateButtons();
   };
 
@@ -229,7 +234,7 @@ export class Controls {
   };
 
   private onScopeDown = (event: PointerEvent): void => {
-    if (!this.enabled || event.pointerType === 'mouse') return;
+    if (!this.enabled || !this.scopeAllowed || event.pointerType === 'mouse') return;
     event.preventDefault();
     event.stopPropagation();
     this.scopeToggle = !this.scopeToggle;
@@ -244,7 +249,7 @@ export class Controls {
   };
 
   private onScopeClick = (event: MouseEvent): void => {
-    if (this.enabled && event.detail === 0) { this.scopeToggle = !this.scopeToggle; this.updateButtons(); }
+    if (this.enabled && this.scopeAllowed && event.detail === 0) { this.scopeToggle = !this.scopeToggle; this.updateButtons(); }
   };
 
   private onPointerMove = (event: PointerEvent): void => {
