@@ -1,6 +1,12 @@
 import {describe,it,expect} from 'vitest';
 import {Simulation,IDLE_INPUT,KILLCAM_SECONDS,KILL_FEED_SECONDS,circleTouchesObstacle,rayObstacle,ONLINE_HALF_SIZE,ARENA_MAP_VERSION,parkourRoute,PARKOUR_TOP,secondTier,isParkour,isArtificial,direction,upperRoute,upperTiers,upperShelterSites,groundShelterSites,shelter,TIER_HEIGHTS,glacierGround,FLOATING_ISLANDS,floatingIslands,floatingCover,BUILDING_SITES,STOREY_HEIGHT,buildingStairs,largeBuilding,LIGHTHOUSE,lighthouse,atLighthouseLadder,buildingSize,stairPoint,stairNormal,validWeapon,WEAPONS,BODY_RADIUS,BODY_HEIGHT,NAME_HEIGHT} from './simulation';
 describe('continuous online arena',()=>{
+  it('uses the same higher jump in online motion without delaying takeoff',()=>{
+    const s=new Simulation(5,true),a=s.joinOnline();s.obstacles=[];s.crystals=[];Object.assign(a,{x:0,y:0,z:0,vy:0});
+    s.stepOnline(.01,new Map([[a.id,{...IDLE_INPUT,jump:true}]]));expect(a.y).toBeGreaterThan(.09);expect(a.vy).toBeGreaterThan(9);
+    let peak=a.y;for(let i=0;i<150;i++){s.stepOnline(.01,new Map());peak=Math.max(peak,a.y);}
+    expect(peak).toBeGreaterThan(3);expect(peak).toBeLessThan(3.2);expect(a.y).toBe(0);expect(a.landSerial).toBe(1);
+  });
   it('shares faster walk and sprint, slower sneak and compressed damage bounds',()=>{
     const s=new Simulation(5,true),a=s.joinOnline(),b=s.joinOnline();s.obstacles=[];s.crystals=[];
     for(const [sprint,sneak,d] of [[false,false,.63],[true,false,1.02],[true,true,.32]] as const){Object.assign(a,{x:0,z:0,y:0,vy:0});s.advanceOnlineMotion(a,.1,{...IDLE_INPUT,moveZ:1,sprint,sneak});expect(-a.z).toBeCloseTo(d);}
@@ -70,7 +76,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('19');
+    expect(ARENA_MAP_VERSION).toBe('20');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);
@@ -221,7 +227,7 @@ describe('ice perimeter and stacked fortresses',()=>{
     for(const [targetX,height] of [[-79.1,3],[-76.6,5.6],[-74.35,8.2],[-72.9,11.5]]){
       for(let i=0;i<15&&p.x<targetX;i++)s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,moveX:1,jump:true}]]));
       expect(p.y).toBeGreaterThanOrEqual(height-.01);
-      for(let i=0;i<20;i++)s.stepOnline(.05,new Map());
+      for(let i=0;i<28;i++)s.stepOnline(.05,new Map());
       expect(p.y).toBeCloseTo(height);
     }
   });
@@ -259,7 +265,7 @@ describe('second-tier industrial parkour',()=>{
           const dx=b.x-p.x,dz=b.z-p.z,scale=Math.max(.45,Math.hypot(dx,dz));
           s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,sprint:true,jump:i===0,moveX:dx/scale,moveZ:-dz/scale}]]));
         }
-        for(let i=0;i<20;i++)s.stepOnline(.05,new Map());
+        for(let i=0;i<28;i++)s.stepOnline(.05,new Map());
         expect(p.x).toBeCloseTo(b.x,1);expect(p.z).toBeCloseTo(b.z,1);
         expect(p.y).toBeCloseTo(b.height);expect(s.isGrounded(p)).toBe(true);
       }
@@ -273,7 +279,7 @@ describe('second-tier industrial parkour',()=>{
         const dx=x-p.x,dz=z-p.z,scale=Math.max(.45,Math.hypot(dx,dz));
         s.stepOnline(.05,new Map([[p.id,{...IDLE_INPUT,sprint:true,jump:i===0,moveX:dx/scale,moveZ:-dz/scale}]]));
       }
-      for(let i=0;i<20;i++)s.stepOnline(.05,new Map());
+      for(let i=0;i<28;i++)s.stepOnline(.05,new Map());
       expect(p.x).toBeCloseTo(x,1);expect(p.z).toBeCloseTo(z,1);
       expect(p.y).toBeCloseTo(y);expect(s.isGrounded(p)).toBe(true);
     }

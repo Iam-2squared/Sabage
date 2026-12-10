@@ -39,6 +39,7 @@ export const HEAD_DAMAGE = 52;
 export const WALK_SPEED = 6.3;
 export const SPRINT_SPEED = 10.2;
 export const SNEAK_SPEED = 3.2;
+export const JUMP_SPEED = 9.4;
 export const SNEAK_SCALE = .8;
 export const MELT_BASE={y:.18,radius:.86,verticalScale:.38,head:false} as const;
 const HIT_REGIONS=[...SNOWBALLS,MELT_BASE] as const;
@@ -46,7 +47,7 @@ export function postureScale(a:Actor):number{return a.sneaking?SNEAK_SCALE:1;}
 export function movementSpeed(input:PlayerInput):number{return input.sneak?SNEAK_SPEED:input.sprint?SPRINT_SPEED:WALK_SPEED;}
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '19';
+export const ARENA_MAP_VERSION = '20';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -773,7 +774,7 @@ export class Simulation {
   update(dt: number, input: PlayerInput = IDLE_INPUT): void {
     this.shots = [];
     if (this.result || !Number.isFinite(dt) || dt <= 0) return;
-    if (input.jump && this.player.alive && this.isGrounded(this.player)) { this.player.vy = 7.2; this.player.jumpSerial=(this.player.jumpSerial??0)+1; }
+    if (input.jump && this.player.alive && this.isGrounded(this.player)) { this.player.vy = JUMP_SPEED; this.player.jumpSerial=(this.player.jumpSerial??0)+1; }
     // Substeps keep firing, storm damage and collision stable under dropped frames.
     let remaining = Math.min(dt, 1);
     while (remaining > 1e-7 && !this.result) {
@@ -874,7 +875,7 @@ export class Simulation {
     const yaw=input.yaw;
     a.yaw=yaw;
     this.setSneak(a,input.sneak===true);
-    if(input.jump&&this.isGrounded(a)){a.vy=7.2;a.jumpSerial=(a.jumpSerial??0)+1;}
+    if(input.jump&&this.isGrounded(a)){a.vy=JUMP_SPEED;a.jumpSerial=(a.jumpSerial??0)+1;}
     const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=movementSpeed({...input,sneak:a.sneaking});
     const fw=direction(yaw), right={x:Math.cos(yaw),z:-Math.sin(yaw)};
     // Position-derived ladder shared by prediction and authoritative simulation.
