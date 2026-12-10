@@ -8,7 +8,15 @@ export const KILL_FEED_SECONDS = 8;
 export interface KillEvent { id:number; killerId:number; victimId:number; killerName:string; victimName:string; at:number }
 export interface DeathInfo { event:KillEvent; respawnAt:number }
 export type WeaponType='assault'|'pump'|'sniper';
-export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infinity,spread:0},pump:{interval:.85,body:12,head:18,pellets:5,range:28,spread:.055},sniper:{interval:1.35,body:85,head:150,pellets:1,range:Infinity,spread:0}} as const;
+export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infinity,spread:0},pump:{interval:.85,body:32,head:44,pellets:5,range:28,spread:.055},sniper:{interval:1.35,body:85,head:150,pellets:1,range:Infinity,spread:0}} as const;
+/** Pump damage is full through 5m, then drops sharply; other weapons are unchanged. */
+export function pelletDamage(weapon:WeaponType,headshot:boolean,distance:number):number{
+  const stats=WEAPONS[weapon],base=headshot?stats.head:stats.body;
+  if(weapon!=='pump')return base;
+  if(distance>=stats.range)return 0;
+  const multiplier=distance<=5?1:distance<=20?1-.75*(distance-5)/15:.25*(1-(distance-20)/8);
+  return Math.max(1,Math.round(base*multiplier));
+}
 export function validWeapon(v:unknown):WeaponType{return v==='pump'||v==='sniper'?v:'assault';}
 export interface Actor {
   weapon?:WeaponType; sneaking?:boolean;
@@ -47,7 +55,7 @@ export function postureScale(a:Actor):number{return a.sneaking?SNEAK_SCALE:1;}
 export function movementSpeed(input:PlayerInput):number{return input.sneak?SNEAK_SPEED:input.sprint?SPRINT_SPEED:WALK_SPEED;}
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '20';
+export const ARENA_MAP_VERSION = '21';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -750,6 +758,9 @@ export class Simulation {
       firingDirection = normalise({ x: target.x - from.x, y: target.y - from.y, z: target.z - from.z });
     }
     const weapon=validWeapon(actor.weapon),stats=WEAPONS[weapon];
+    // Resolve the entire volley before applying damage so a pellet cannot
+    // travel through a target killed by another pellet from the same shot.
+    const volley:{shot:Shot;target:Actor|null;distance:number}[]=[];
     for(let i=0;i<stats.pellets;i++){
     const angle=(i-1)*Math.PI/2,spread=i===0?0:stats.spread;
     const side={x:Math.cos(actor.yaw),y:0,z:-Math.sin(actor.yaw)};
@@ -759,10 +770,13 @@ export class Simulation {
     const limit=Math.min(stats.range,450);
     const hit=weapon==='sniper'?this.traceBullet(from,pellet,actor.id,limit):this.trace(from,pellet,actor.id,limit);
     const shot:Shot={from,to:weapon==='sniper'?arcPoint(from,pellet,hit.distance):at(from,pellet,hit.distance),arcRise:weapon==='sniper'?ARC_DROP*hit.distance*hit.distance:0,weapon,impact:hit.distance<limit,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:hit.headshot};
-    if(hit.actor){
-      const target=hit.actor,hp=target.hp,shield=target.shield;
+    volley.push({shot,target:hit.actor,distance:hit.distance});
+    }
+    for(const {shot,target,distance} of volley){
+    if(target){
+      const hp=target.hp,shield=target.shield;
       shot.hitHead={x:target.x,y:target.y+NAME_HEIGHT*postureScale(target),z:target.z};
-      this.damage(target,hit.headshot?stats.head:stats.body,actor);
+      this.damage(target,pelletDamage(weapon,shot.headshot,distance),actor);
       shot.shieldDamage=shield-target.shield;
       shot.damage=shot.shieldDamage+hp-target.hp;
     }
