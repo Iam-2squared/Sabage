@@ -46,7 +46,7 @@ async function login(n){
   return cookie.split(';')[0];
 }
 async function join(cookie){
-  const r=await dispatch('/api/arena?map=19',{headers:{Origin:origin,Upgrade:'websocket',Cookie:cookie}});
+  const r=await dispatch('/api/arena?map=20',{headers:{Origin:origin,Upgrade:'websocket',Cookie:cookie}});
   assert.equal(r.status,101);
   const ws=r.webSocket;assert.ok(ws);const c={ws,snap:null,chat:[],errors:[]};clients.push(c);
   ws.accept();ws.addEventListener('message',e=>{const packet=JSON.parse(e.data);if(packet.type==='snapshot')c.snap=packet;else if(packet.type==='chat')c.chat=packet.messages;else if(packet.type==='chat-error')c.errors.push(packet.reason);});return c;
@@ -68,11 +68,11 @@ try{
   assert.equal((await stats()).recorded_sessions,0);
   assert.equal((await dispatch('/api/session')).status,401);
   assert.equal((await dispatch('/api/presence')).status,401);
-  assert.equal((await dispatch('/api/arena?map=19',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
+  assert.equal((await dispatch('/api/arena?map=20',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
   assert.equal((await dispatch('/api/login',{method:'POST',headers:{...headers,Origin:'https://other.test'},body:'{}'})).status,403);
   const c1=await login(1),c2=await login(2);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,200);
-  assert.equal((await dispatch('/api/arena?map=18',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,409);
+  assert.equal((await dispatch('/api/arena?map=19',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,409);
   assert.deepEqual(await (await dispatch('/api/presence',{headers:{Cookie:c1}})).json(),{names:[],chat:[]});
   assert.equal((await stats()).recorded_sessions,0,'lobby visits do not count');
   const a=await join(c1),b=await join(c2);
@@ -131,6 +131,6 @@ try{
   assert.ok((await db.prepare('SELECT * FROM analytics_daily ORDER BY date_jst DESC LIMIT 1').first()).unique_players===2);
   const logout=await dispatch('/api/logout',{method:'POST',headers:{...headers,Cookie:c1},body:'{}'});assert.equal(logout.status,200);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,401);
-  assert.equal((await dispatch('/api/arena?map=19',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,401);
+  assert.equal((await dispatch('/api/arena?map=20',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,401);
   console.log('PASS: real local Worker + SQLite Durable Object + two WebSocket clients; authentication, shared presence, shooting, spoof rejection, disconnect, reconnect, logout.');
 }finally{for(const c of clients)try{c.ws.close();}catch{}await mf.dispose();rmSync(runtime,{recursive:true,force:true});}
