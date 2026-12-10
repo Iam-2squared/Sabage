@@ -196,7 +196,7 @@ test.describe('mobile landscape', () => {
     await expect.poll(height).toBe(0);
   });
 
-  test('crystal pickup updates shield above HP and actual recoil moves the character', async ({ page, context }) => {
+  test('crystal pickup updates shield above HP and firing does not move the character', async ({ page, context }) => {
     await start(page, true); await isolateControls(page);
     await page.evaluate(() => { const {simulation:s}=(window as any).__SABAGE__; s.crystals=[{id:999,x:s.player.x,z:s.player.z}]; });
     await expect(page.locator('#shield')).toHaveText('10');
@@ -208,8 +208,33 @@ test.describe('mobile landscape', () => {
     const before=await state(page);
     const cdp=await context.newCDPSession(page), fire=await center(page,'#fire');
     await touch(cdp,'touchStart',[{id:1,...fire}]);
-    await expect.poll(async()=> (await state(page)).z).toBeGreaterThan(before.z+0.15);
+    await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(before.shots);
+    expect(moved(before,await state(page))).toBeLessThan(.001);
     await touch(cdp,'touchEnd',[]);
+  });
+
+  test('selects all weapons on second-finger contact while joystick stays held',async({page,context})=>{
+    await start(page,true);await isolateControls(page);
+    const cdp=await context.newCDPSession(page),joy=await center(page,'#joystick');
+    const moving={id:1,x:joy.x,y:joy.y-40};
+    await touch(cdp,'touchStart',[moving]);
+    await expect.poll(async()=> (await state(page)).moveY).toBeGreaterThan(.3);
+    const active=[moving];
+    for(const [id,weapon] of [[2,'pump'],[3,'sniper'],[4,'assault']] as const){
+      const slot=await center(page,'[data-weapon='+weapon+']');
+      const before=await state(page);
+      active.push({id,...slot});
+      await touch(cdp,'touchStart',active);
+      // The second finger is still held; selection cannot depend on click.
+      await expect(page.locator('[data-weapon='+weapon+']')).toHaveAttribute('aria-pressed','true');
+      await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe(weapon);
+      expect((await state(page)).moveY).toBeGreaterThan(.3);
+      await expect.poll(async()=> (await state(page)).z).toBeLessThan(before.z);
+      // CDP touchEnd releases the entire gesture, not just a selected finger.
+      // Keep the joystick and existing fingers held until all slots are tested.
+    }
+    await touch(cdp,'touchEnd',[]);
+    await expect.poll(async()=> (await state(page)).moveY).toBe(0);
   });
 
   test('scope toggles, zooms the actual camera and allows continuous touch fire', async ({ page, context }) => {
@@ -323,16 +348,19 @@ test.describe('mobile landscape', () => {
     await expect(page.locator('#damage-numbers span')).toHaveCount(0,{timeout:5000});
   });
 
-  test('damage shakes HP briefly and firing creates camera recoil', async ({ page, context }) => {
+  test('damage shakes HP briefly but firing leaves aim steady', async ({ page, context }) => {
     await start(page, true); await isolateControls(page);
     const cdp = await context.newCDPSession(page);
     const fire = await center(page, '#fire');
+    await page.evaluate(()=>{const {simulation:s,controls:c}=(window as any).__SABAGE__;s.bot=()=>{};c.yaw=0;c.pitch=0;});
+    await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.renderer.getAim().direction.y)).toBeCloseTo(0,4);
     const baseline = await page.evaluate(() => (window as any).__SABAGE__.renderer.getAim().direction.y);
     await touch(cdp, 'touchStart', [{ id: 1, ...fire }]);
     await expect.poll(async () => page.evaluate(() => {
       const { simulation, renderer } = (window as any).__SABAGE__;
       return { shots: simulation.player.shotsFired, aimY: renderer.getAim().direction.y };
-    }).then(s => s.shots > 0 && s.aimY > baseline + 0.001)).toBe(true);
+    }).then(s => s.shots > 0 && Math.abs(s.aimY-baseline)<.0001)).toBe(true);
+    expect(await page.evaluate(() => (window as any).__SABAGE__.renderer.getAim().direction.y)).toBeCloseTo(baseline,4);
     await touch(cdp, 'touchEnd', []);
     await page.evaluate(() => { (window as any).__SABAGE__.simulation.player.hp = 74; });
     await expect(page.locator('#hp')).toHaveText('74');
@@ -452,8 +480,10 @@ test('stylized world artwork is static and the ladder instruction is removed',as
 });
 
 
-test('three square weapon buttons switch on touch and numeric keys',async({page})=>{
+test('three square weapon buttons switch by unlocked mouse and numeric keys while moving',async({page})=>{
+  await page.addInitScript(()=>{HTMLElement.prototype.requestPointerLock=()=>Promise.reject(new Error('Test unlocked weapon controls'));});
   await start(page);await isolateControls(page);
+  await page.keyboard.down('w');
   await expect(page.locator('[data-weapon=assault]')).toHaveAttribute('aria-pressed','true');
   await page.locator('[data-weapon=pump]').click();
   await expect(page.locator('[data-weapon=pump]')).toHaveAttribute('aria-pressed','true');
@@ -462,6 +492,8 @@ test('three square weapon buttons switch on touch and numeric keys',async({page}
   await expect(page.locator('[data-weapon=sniper]')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#scope')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('sniper');
+  expect((await state(page)).moveY).toBe(1);
+  await page.keyboard.up('w');
   expect(await page.locator('#weapon-bar img').evaluateAll(imgs=>imgs.every(i=>(i as HTMLImageElement).complete&&(i as HTMLImageElement).naturalWidth===56))).toBe(true);
 });
 

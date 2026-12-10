@@ -142,7 +142,7 @@ function boot() {
   function updateSpectating(){
     const self=simulation.player,death=self.death;
     if(self.alive){
-      if(observing){resetSpectating();controls.setEnabled(!chatEditing);recoil=damageKick=0;damageLabels.clear();nameLabels.clear();}
+      if(observing){resetSpectating();controls.setEnabled(!chatEditing);damageKick=0;damageLabels.clear();nameLabels.clear();}
       return;
     }
     if(!observing){observing=true;controls.setEnabled(false);damageLabels.clear();nameLabels.clear();}
@@ -179,7 +179,21 @@ function boot() {
   for(const button of weaponSlots){
     const weapon=button.dataset.weapon as WeaponType;
     button.querySelector('img')!.src=weaponIcons[weapon];
-    button.addEventListener('click',()=>{if(screen==='battle'&&!observing)selectWeapon(weapon);});
+    // Non-primary touch pointers do not reliably synthesize a click while
+    // another finger owns the joystick. Select immediately on pointerdown.
+    let lastTouch=-Infinity;
+    const choose=()=>{if(screen==='battle'&&!observing)selectWeapon(weapon);};
+    button.addEventListener('pointerdown',event=>{
+      if(event.button!==0)return;
+      event.preventDefault();event.stopPropagation();
+      if(event.pointerType!=='mouse')lastTouch=performance.now();
+      choose();
+    });
+    button.addEventListener('click',event=>{
+      event.stopPropagation();
+      if(event.detail!==0&&(performance.now()-lastTouch<750||event instanceof PointerEvent&&event.pointerType&&event.pointerType!=='mouse'))return;
+      choose();
+    });
   }
   document.addEventListener('keydown',e=>{
     if(screen!=='battle'||observing||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
@@ -276,9 +290,9 @@ function boot() {
   let damageUntil = 0;
   let oldHp = 100, oldShield = 0;
   const audio = new BattleAudio();
-  let recoil = 0, damageKick = 0, lastDamageEffect = -Infinity;
+  let damageKick = 0, lastDamageEffect = -Infinity;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const viewPitch = () => Math.max(-0.85, Math.min(0.95, controls.pitch + (reducedMotion.matches ? 0 : recoil * 0.085 + Math.sin(damageKick * 19) * damageKick * 0.014)));
+  const viewPitch = () => Math.max(-0.85, Math.min(0.95, controls.pitch + (reducedMotion.matches ? 0 : Math.sin(damageKick * 19) * damageKick * 0.014)));
   const viewYaw = () => controls.yaw + (reducedMotion.matches ? 0 : Math.sin(damageKick * 31) * damageKick * 0.012);
 
   function setScreen(next: Screen) {
@@ -301,7 +315,7 @@ function boot() {
     }
     audio.unlock();
     simulation = new Simulation();
-    recoil = damageKick = 0;
+    damageKick = 0;
     lastDamageEffect = -Infinity;
     document.querySelector('.health-panel')?.classList.remove('damage-shake');
     controls.reset();
@@ -334,7 +348,7 @@ function boot() {
     try{
       await client.connect();
       simulation=new Simulation(2831,true);
-      lastSnapshot=-1;nextSend=0;oldHp=100;oldShield=0;recoil=damageKick=0;
+      lastSnapshot=-1;nextSend=0;oldHp=100;oldShield=0;damageKick=0;
       controls.pitch=-0.055;setScreen('battle');element('login-message').textContent='';
     }catch{controls.releaseMouseLock();element('login-message').textContent='接続できませんでした。ページを再読み込みしてからSTARTを押してください。';}
     finally{connecting=false;element<HTMLButtonElement>('start').disabled=!client.member;}
@@ -370,7 +384,7 @@ function boot() {
     let playedFire=false;
     for (const shot of simulation.shots) {
       if (shot.shooterId === player.id) {
-        if(!playedFire){recoil=1;audio.play('fire');playedFire=true;}
+        if(!playedFire){audio.play('fire');playedFire=true;}
         if (shot.hitId !== null) audio.play('hit');
       }
       if (shot.shooterId === player.id && shot.hitId !== null) {
@@ -433,7 +447,6 @@ function boot() {
     lastTime = now;
     if (screen === 'battle') {
       // Update the camera before reading the centre ray: swipes affect this shot immediately.
-      recoil *= Math.exp(-42 * dt);
       damageKick *= Math.exp(-12 * dt);
       if(!client&&simulation.actors.length) renderer.updateCamera(simulation, viewYaw(), viewPitch(), controls.scoped,undefined,firstPerson);
       if(client){
@@ -449,7 +462,7 @@ function boot() {
           if(!observing){damageLabels.add(hits,self.id);radar.update(self,visual.actors,controls.yaw);}
           element('scope-mask').hidden=observing||!controls.scoped;element('battle-screen').classList.toggle('scoped',!observing&&controls.scoped);
           const target=observing?visual.actors.find(a=>a.id===followTarget?.id)??followTarget??self:undefined;
-          renderer.render(simulation,target?.yaw??viewYaw(),target?-0.12:viewPitch(),dt,observing||reducedMotion.matches?0:recoil,!observing&&controls.scoped,target,visual.actors,visual.elapsed,!observing&&firstPerson);
+          renderer.render(simulation,target?.yaw??viewYaw(),target?-0.12:viewPitch(),dt,0,!observing&&controls.scoped,target,visual.actors,visual.elapsed,!observing&&firstPerson);
           if(!observing){nameLabels.update(visual.actors,self.id,controls.scoped||firstPerson,a=>renderer.projectName(simulation,a));damageLabels.update(dt,visual.actors,p=>renderer.projectHead(p));}
           simulation.shots=[];
         }
@@ -466,7 +479,7 @@ function boot() {
       damageLabels.add(simulation.shots,simulation.player.id);
       radar.update(simulation.player,simulation.actors,controls.yaw);
       if (simulation.result) showResult();
-      renderer.render(simulation, viewYaw(), viewPitch(), dt, reducedMotion.matches ? 0 : recoil, controls.scoped,undefined,simulation.actors,simulation.elapsed,firstPerson);
+      renderer.render(simulation, viewYaw(), viewPitch(), dt, 0, controls.scoped,undefined,simulation.actors,simulation.elapsed,firstPerson);
       if(screen==='battle')nameLabels.update(simulation.actors,simulation.player.id,controls.scoped||firstPerson,a=>renderer.projectName(simulation,a));
       damageLabels.update(dt,simulation.actors,p=>renderer.projectHead(p));
     } // Lobby uses static SVG artwork; no WebGL draws while waiting.

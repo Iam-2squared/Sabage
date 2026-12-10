@@ -32,14 +32,13 @@ export const MAX_SHIELD = 100;
 export const CRYSTAL_VALUE = 10;
 export const CRYSTAL_INTERVAL = 10;
 export const MAX_CRYSTALS = 90;
-export const RECOIL_DISTANCE = 0.24;
 export const BODY_DAMAGE = 26;
 export const HEAD_DAMAGE = 52;
 export const WALK_SPEED = 5.6;
 export const SPRINT_SPEED = 9;
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '17';
+export const ARENA_MAP_VERSION = '18';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -619,7 +618,7 @@ export class Simulation {
     const room = () => !nearby.some(b=>b.height>top+.001&&(b.bottom??0)<top+BODY_HEIGHT-.001&&circleTouchesObstacle(x,z,BODY_RADIUS,b));
     // Online low steps can be walked onto; higher floors require a jump.
     if (this.online && climb && actor.isPlayer && this.isGrounded(actor) && top - actor.y <= 0.85 && room()) { actor.y = top; return true; }
-    // A jump into a nearby wall mantles up to 4m; recoil never climbs.
+    // A jump into a nearby wall mantles up to 4m.
     if (climb && actor.isPlayer && actor.vy > 0 && actor.y > this.supportHeight(actor) + 0.25 && top - actor.y <= 3.8 && room()) {
       actor.y = top; actor.vy = 0; return true;
     }
@@ -746,10 +745,6 @@ export class Simulation {
       shot.damage=shot.shieldDamage+hp-target.hp;
     }
     this.shots.push(shot);
-    }
-    if (actor.isPlayer) {
-      const horizontal = Math.hypot(firingDirection.x, firingDirection.z);
-      if (horizontal > 0.001) this.move(actor, -firingDirection.x / horizontal * RECOIL_DISTANCE, -firingDirection.z / horizontal * RECOIL_DISTANCE);
     }
     return true;
   }
