@@ -1,3 +1,4 @@
+import {updateJumpPose,jumpVisualScale,type JumpPoseState} from './jump-pose';
 import * as THREE from 'three';
 import { postureScale, validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor, type Shot } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails, fortressArt } from './scenery-geometry';
@@ -41,6 +42,7 @@ export class GameRenderer {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(66, 1, 0.08, 300);
   private readonly actors = new Map<number, THREE.Group>();
+  private readonly jumpPoses=new Map<number,JumpPoseState>();
   private readonly scenery = new THREE.Group();
   private readonly crystalGeometry = new THREE.OctahedronGeometry(0.42, 0);
   private readonly crystalMaterial = new THREE.MeshLambertMaterial({ color: 0x20aaff, emissive: 0x1477c0, emissiveIntensity: 0.65, flatShading: true });
@@ -338,7 +340,7 @@ export class GameRenderer {
     if (sim !== this.previousSimulation) {
       this.rebuildScenery(sim);
       for (const group of this.actors.values()) this.scene.remove(group);
-      this.actors.clear();
+      this.actors.clear();this.jumpPoses.clear();
       this.crystalBatch.count=0;
       this.previousSimulation = sim;
       this.lastShots = null;
@@ -349,17 +351,24 @@ export class GameRenderer {
     this.viewFrustum.setFromProjectionMatrix(this.viewMatrix);
     for(const materials of this.actorBatches.values())for(const batch of materials.values())batch.count=0;
     const activeIds = new Set(renderActors.map(a=>a.id));
-    for (const [id,group] of this.actors) if(!activeIds.has(id)){this.scene.remove(group);this.actors.delete(id);}
+    for (const [id,group] of this.actors) if(!activeIds.has(id)){this.scene.remove(group);this.actors.delete(id);this.jumpPoses.delete(id);}
     for (const actor of renderActors) {
       let group = this.actors.get(actor.id);
       if (!group) { group = this.createActor(actor.isPlayer); this.actors.set(actor.id, group); }
       group.visible = actor.alive && !(actor.isPlayer && (scoped||firstPerson));
       group.position.set(actor.x, actor.y, actor.z);
       const shadow = group.getObjectByName('ground-shadow');
-      if (shadow) shadow.position.y = sim.supportHeight(actor) + 0.025 - actor.y;
+      const jumpPose=updateJumpPose(this.jumpPoses.get(actor.id),actor,dt);
+      this.jumpPoses.set(actor.id,jumpPose);
+      const squash=jumpVisualScale(jumpPose,actor.vy),height=postureScale(actor)*squash.y;
+      if (shadow) {
+        shadow.position.y=(sim.supportHeight(actor)+.025-actor.y)/height;
+        // Counter-scale so the floor shadow does not rise or stretch with the body.
+        shadow.scale.set(1/squash.x,1/squash.x,1/height);
+      }
       const gun = group.getObjectByName('gun-'+validWeapon(actor.weapon));
       if (gun) gun.position.z = -0.84;
-      group.scale.set(1,postureScale(actor),1);
+      group.scale.set(squash.x,height,squash.x);
       group.rotation.y = actor.yaw;
       group.rotation.x = 0;
       if(!group.visible)continue;
@@ -485,7 +494,7 @@ export class GameRenderer {
     const dx=actor.x-origin.x,dy=actor.y+SNOWBALLS[2].y*postureScale(actor)-origin.y,dz=actor.z-origin.z;
     const distance=Math.hypot(dx,dy,dz);
     if(distance>100||distance<.1)return null;
-    const pos=this.projectHead({x:actor.x,y:actor.y+NAME_HEIGHT*postureScale(actor),z:actor.z});
+    const pos=this.projectHead({x:actor.x,y:actor.y+NAME_HEIGHT*postureScale(actor)*(this.jumpPoses.has(actor.id)?jumpVisualScale(this.jumpPoses.get(actor.id)!,actor.vy).y:1),z:actor.z});
     if(!pos)return null;
     const ray={x:dx/distance,y:dy/distance,z:dz/distance};
     const x0=Math.min(origin.x,actor.x),x1=Math.max(origin.x,actor.x),z0=Math.min(origin.z,actor.z),z1=Math.max(origin.z,actor.z);
