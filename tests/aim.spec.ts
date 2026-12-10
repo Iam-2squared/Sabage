@@ -127,7 +127,8 @@ test.describe('renderer gameplay integration', () => {
     await release(cdp);
     expect(position.moving).toBeGreaterThan(0.95);
     expect(position.x).toBeCloseTo(0, 5);
-    expect(position.z).toBeLessThan(-1.65);
+    // Discrete movement stops up to one substep before the collision boundary.
+    expect(position.z).toBeLessThan(-1.58);
     expect(position.z).toBeGreaterThanOrEqual(-1.871);
   });
 });

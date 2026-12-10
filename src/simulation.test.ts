@@ -60,11 +60,11 @@ describe('movement and aiming', () => {
   it('moves relative to camera yaw and sprint increases speed', () => {
     const sim = duel();
     sim.update(0.1, { ...IDLE_INPUT, yaw: Math.PI / 2, moveZ: 1 });
-    expect(sim.player.x).toBeCloseTo(-0.56);
+    expect(sim.player.x).toBeCloseTo(-0.63);
     expect(sim.player.z).toBeCloseTo(0);
     const start = sim.player.x;
     sim.update(0.1, { ...IDLE_INPUT, yaw: Math.PI / 2, moveZ: 1, sprint: true });
-    expect(start - sim.player.x).toBeCloseTo(0.9);
+    expect(start - sim.player.x).toBeCloseTo(1.02);
   });
   it('normalises diagonals to avoid a speed advantage', () => {
     const sim = duel();

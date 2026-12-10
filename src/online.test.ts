@@ -81,7 +81,8 @@ describe('expanded arena',()=>{
     p.x=0;p.z=0;sim.crystals=[];
     for(let i=0;i<3;i++)sim.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:1}]]));
     expect(p.y).toBeCloseTo(.75);
-    for(let i=0;i<7;i++)sim.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:1,jump:i===0}]]));
+    for(let i=0;i<4;i++)sim.stepOnline(.1,new Map([[p.id,{...IDLE_INPUT,moveZ:1,jump:i===0}]]));
+    for(let i=0;i<10;i++)sim.stepOnline(.1,new Map());
     expect(p.y).toBeCloseTo(2.1);
     expect(rayObstacle({x:0,y:1.7,z:0},{x:0,y:0,z:-1},sim.obstacles[1])).toBe(3);
   });

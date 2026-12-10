@@ -39,6 +39,7 @@ export const SPRINT_SPEED = 10.2;
 export const SNEAK_SPEED = 3.2;
 export const SNEAK_SCALE = .8;
 export const MELT_BASE={y:.18,radius:.86,verticalScale:.38,head:false} as const;
+const HIT_REGIONS=[...SNOWBALLS,MELT_BASE] as const;
 export function postureScale(a:Actor):number{return a.sneaking?SNEAK_SCALE:1;}
 export function movementSpeed(input:PlayerInput):number{return input.sneak?SNEAK_SPEED:input.sprint?SPRINT_SPEED:WALK_SPEED;}
 export const MAP_HALF_SIZE = 74;
@@ -675,7 +676,7 @@ export class Simulation {
     }
     for (const actor of this.actors) {
       if (!actor.alive || actor.id === excludeId) continue;
-      for (const ball of [...SNOWBALLS,MELT_BASE]) {
+      for (const ball of HIT_REGIONS) {
         const pose=postureScale(actor),v='verticalScale' in ball?ball.verticalScale:1;
         const transformed={x:ray.x,y:ray.y/(pose*v),z:ray.z};
         const length=Math.hypot(transformed.x,transformed.y,transformed.z);
@@ -701,7 +702,7 @@ export class Simulation {
     }
     for(const a of this.actors){
       if(!a.alive||a.id===excludeId)continue;
-      for(const ball of [...SNOWBALLS,MELT_BASE]){
+      for(const ball of HIT_REGIONS){
         const pose=postureScale(a),v='verticalScale' in ball?ball.verticalScale:1;
         const t=arcSphere({x:origin.x,y:(origin.y-a.y-ball.y*pose)/(pose*v),z:origin.z},{x:ray.x,y:ray.y/(pose*v),z:ray.z},{x:a.x,y:0,z:a.z},ball.radius,hit.distance,ARC_DROP/(pose*v));
         if(t<hit.distance)hit={distance:t,actor:a,headshot:ball.head};
