@@ -12,6 +12,8 @@ export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infi
 export function validWeapon(v:unknown):WeaponType{return v==='pump'||v==='sniper'?v:'assault';}
 export interface Actor {
   weapon?:WeaponType; sneaking?:boolean;
+  /** Presentation event counters; no influence on physics or damage. */
+  jumpSerial?:number; landSerial?:number;
   id: number; isPlayer: boolean; displayName?: string; x: number; z: number; yaw: number; y: number; vy: number;
   hp: number; shield: number; shotsFired: number; alive: boolean; kills: number; death?:DeathInfo;
 }
@@ -651,7 +653,10 @@ export class Simulation {
       }
     }
     // Landing only resets vertical velocity: no fall damage, regardless of height.
-    if (actor.vy <= 0 && next <= floor) { actor.y = floor; actor.vy = 0; }
+    if (actor.vy <= 0 && next <= floor) {
+      if(actor.vy< -1.5)actor.landSerial=(actor.landSerial??0)+1;
+      actor.y = floor; actor.vy = 0;
+    }
     else actor.y = Math.max(0, next);
   }
 
@@ -768,7 +773,7 @@ export class Simulation {
   update(dt: number, input: PlayerInput = IDLE_INPUT): void {
     this.shots = [];
     if (this.result || !Number.isFinite(dt) || dt <= 0) return;
-    if (input.jump && this.player.alive && this.isGrounded(this.player)) this.player.vy = 7.2;
+    if (input.jump && this.player.alive && this.isGrounded(this.player)) { this.player.vy = 7.2; this.player.jumpSerial=(this.player.jumpSerial??0)+1; }
     // Substeps keep firing, storm damage and collision stable under dropped frames.
     let remaining = Math.min(dt, 1);
     while (remaining > 1e-7 && !this.result) {
@@ -857,7 +862,7 @@ export class Simulation {
         if(distance>best){best=distance;actor.x=x;actor.z=z;}
       }
     }
-    actor.y=0;actor.vy=0;actor.sneaking=false;actor.hp=100;actor.shield=0;actor.alive=true;delete actor.death;
+    actor.y=0;actor.vy=0;actor.jumpSerial=0;actor.landSerial=0;actor.sneaking=false;actor.hp=100;actor.shield=0;actor.alive=true;delete actor.death;
     this.onlineCooldown.set(actor.id,0.5);
   }
 
@@ -869,7 +874,7 @@ export class Simulation {
     const yaw=input.yaw;
     a.yaw=yaw;
     this.setSneak(a,input.sneak===true);
-    if(input.jump&&this.isGrounded(a))a.vy=7.2;
+    if(input.jump&&this.isGrounded(a)){a.vy=7.2;a.jumpSerial=(a.jumpSerial??0)+1;}
     const scale=Math.max(1,Math.hypot(input.moveX,input.moveZ)),speed=movementSpeed({...input,sneak:a.sneaking});
     const fw=direction(yaw), right={x:Math.cos(yaw),z:-Math.sin(yaw)};
     // Position-derived ladder shared by prediction and authoritative simulation.

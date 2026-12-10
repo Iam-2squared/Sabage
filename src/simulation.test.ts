@@ -153,6 +153,14 @@ describe('weapons and match lifecycle', () => {
 });
 
 describe('jump', () => {
+  it('emits one takeoff and landing event without delaying the initial jump',()=>{
+    const sim=duel();sim.obstacles=[];
+    sim.update(.01,{...IDLE_INPUT,jump:true});
+    expect(sim.player.jumpSerial).toBe(1);expect(sim.player.vy).toBeGreaterThan(7);expect(sim.player.y).toBeGreaterThan(0);
+    sim.update(.01,{...IDLE_INPUT,jump:true});expect(sim.player.jumpSerial).toBe(1);
+    for(let i=0;i<150;i++)sim.update(.01,IDLE_INPUT);
+    expect(sim.player.landSerial).toBe(1);expect(sim.player.y).toBe(0);expect(sim.player.vy).toBe(0);
+  });
   it('raises the actual hit regions, rejects air jumps and lands', () => {
     const sim = duel(); sim.actors[1].alive = false;
     sim.update(0.1, { ...IDLE_INPUT, jump: true });

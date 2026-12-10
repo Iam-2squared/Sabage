@@ -5,7 +5,7 @@ const DELAY=.1, MAX_LEAD=.12, STALE=.22;
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const separation=(a:Actor,b:Actor)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const angle=(a:number,b:number,t:number)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
-const pose=(latest:Actor,a:Actor,b:Actor,t:number):Actor=>({...latest,x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),yaw:angle(a.yaw,b.yaw,t),vy:mix(a.vy,b.vy,t)});
+const pose=(latest:Actor,a:Actor,b:Actor,t:number):Actor=>({...latest,x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t),yaw:angle(a.yaw,b.yaw,t),vy:mix(a.vy,b.vy,t),jumpSerial:(t>=1?b:a).jumpSerial,landSerial:(t>=1?b:a).landSerial});
 
 /** The server stays authoritative. This buffer is exclusively for drawing:
  * remote actors interpolate at display cadence, self predicts against the same

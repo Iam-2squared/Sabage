@@ -46,3 +46,5 @@ Map 16: staggered internal stairs alternate two lanes, larger floor openings and
 Map 17: sniper-only scope, straight assault/pump rays and shallow sniper arc. Three instanced cosmetic batches for moving warm tracers, muzzle flashes and hit bursts (blue for shields). Hits remain immediate/server authoritative. Empty sky visuals limited to 450m. Device FPS unmeasured.
 
 Map 19: walk 6.3m/s, sprint 10.2m/s, sneak 3.2m/s. Tap the joystick centre or press C to toggle sneak. Shared 80% height posture, ceiling-safe standing and hit volumes; no radar changes. Melted lower skirt and both twig arms reach forward. Existing recoil-free firing. Mobile FPS unmeasured.
+
+Jump art pass: immediate elastic compression on takeoff, brief stretch and soft landing compression/recovery. Existing 7.2 initial vertical speed, gravity, jump timing, hitboxes, movement and aim remain unchanged. Per-actor transforms reuse existing batches; optional jump/landing counters sync across snapshots (map protocol 19 unchanged).
