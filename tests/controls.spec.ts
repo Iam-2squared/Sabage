@@ -305,19 +305,20 @@ test.describe('mobile landscape', () => {
     await expect.poll(async()=> (await cameraState()).distance).toBeLessThan(.001);
   });
 
-  test('holding FIRE and dragging outside aims without stopping fire',async({page,context})=>{
+  test('holding FIRE responds to small drags inside the button and tracks continuously',async({page,context})=>{
     await start(page,true);await isolateControls(page);
     const cdp=await context.newCDPSession(page),fire=await center(page,'#fire');
     await touch(cdp,'touchStart',[{id:1,...fire}]);
     await expect.poll(async()=> (await state(page)).shots).toBeGreaterThan(0);
     const before=await state(page);
     await touch(cdp,'touchMove',[{id:1,x:fire.x-8,y:fire.y}]);
-    expect((await state(page)).yaw).toBeCloseTo(before.yaw);
+    await expect.poll(async()=> (await state(page)).yaw-before.yaw).toBeGreaterThan(.03);
     await touch(cdp,'touchMove',[{id:1,x:fire.x-95,y:fire.y-48}]);
     await expect.poll(async()=>{const s=await state(page);return s.yaw>before.yaw+.15&&s.pitch>before.pitch+.08&&s.shots>before.shots&&s.firing;}).toBe(true);
     const turned=await state(page);
     await touch(cdp,'touchMove',[{id:1,...fire}]);
-    expect((await state(page)).yaw).toBeCloseTo(turned.yaw);
+    await expect.poll(async()=> (await state(page)).yaw).toBeLessThan(turned.yaw-.5);
+    expect(Math.abs((await state(page)).yaw-before.yaw)).toBeLessThan(.03);
     await touch(cdp,'touchEnd',[]);
     await expect.poll(async()=> (await state(page)).firing).toBe(false);
   });

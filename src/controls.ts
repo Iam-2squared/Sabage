@@ -1,3 +1,22 @@
+// A small touch slop protects stationary fire from finger jitter; once a
+// drag begins it tracks continuously, even back inside the button.
+export const FIRE_TOUCH_SLOP=2;
+export const TOUCH_LOOK_GAIN=.005;
+export const FIRE_LOOK_GAIN=.007;
+export type FireDrag={x:number;y:number;active:boolean};
+export function fireDragDelta(a:FireDrag,x:number,y:number):{dx:number;dy:number}{
+  let dx=x-a.x,dy=y-a.y;
+  if(!a.active){
+    const d=Math.hypot(dx,dy);
+    if(d<=FIRE_TOUCH_SLOP)return {dx:0,dy:0};
+    const k=1-FIRE_TOUCH_SLOP/d;dx*=k;dy*=k;a.active=true;
+  }
+  a.x=x;a.y=y;return {dx,dy};
+}
+export function touchLookGain(firing:boolean,scoped:boolean):number{
+  return firing&&!scoped?FIRE_LOOK_GAIN:TOUCH_LOOK_GAIN;
+}
+
 /** Independent pointer ownership keeps look, movement and fire usable together. */
 export class Controls {
   yaw = 0;
@@ -15,7 +34,7 @@ export class Controls {
   private movePointer: number | null = null;
   private lookPointer: number | null = null;
   private firePointer: number | null = null;
-  private fireAim: {x:number;y:number;cx:number;cy:number;radius:number;outside:boolean} | null = null;
+  private fireAim: FireDrag | null = null;
   private mouseFiring = false;
   private mousePosition: {x:number;y:number} | null = null;
   private lookX = 0;
@@ -224,8 +243,7 @@ export class Controls {
     event.preventDefault();
     event.stopPropagation();
     this.firePointer = event.pointerId;
-    const bounds=this.fireButton.getBoundingClientRect();
-    this.fireAim={x:event.clientX,y:event.clientY,cx:bounds.left+bounds.width/2,cy:bounds.top+bounds.height/2,radius:Math.min(bounds.width,bounds.height)/2,outside:false};
+    this.fireAim={x:event.clientX,y:event.clientY,active:false};
     this.capture(this.fireButton, event.pointerId);
     this.updateButtons();
   };
@@ -267,19 +285,13 @@ export class Controls {
     }
     if (event.pointerId === this.firePointer && this.fireAim) {
       if (event.cancelable) event.preventDefault();
-      const a=this.fireAim,x=event.clientX,y=event.clientY,dx=x-a.cx,dy=y-a.cy,dist=Math.hypot(dx,dy);
-      if(dist>a.radius){
-        // The circle itself is a dead zone. The first outward motion uses only
-        // the portion beyond the rim; afterwards the finger acts as free look.
-        if(a.outside)this.rotate(x-a.x,y-a.y,0.005);
-        else this.rotate(dx*(1-a.radius/dist),dy*(1-a.radius/dist),0.005);
-      }
-      a.x=x;a.y=y;a.outside=dist>a.radius;
+      const {dx,dy}=fireDragDelta(this.fireAim,event.clientX,event.clientY);
+      this.rotate(dx,dy,touchLookGain(true,this.scoped));
       return;
     }
     if (event.pointerId === this.lookPointer) {
       if (event.cancelable) event.preventDefault();
-      const sensitivity = 0.005;
+      const sensitivity = touchLookGain(this.firing,this.scoped);
       this.rotate(event.clientX - this.lookX, event.clientY - this.lookY, sensitivity);
       this.lookX = event.clientX;
       this.lookY = event.clientY;

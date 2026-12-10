@@ -48,3 +48,5 @@ Map 17: sniper-only scope, straight assault/pump rays and shallow sniper arc. Th
 Map 19: walk 6.3m/s, sprint 10.2m/s, sneak 3.2m/s. Tap the joystick centre or press C to toggle sneak. Shared 80% height posture, ceiling-safe standing and hit volumes; no radar changes. Melted lower skirt and both twig arms reach forward. Existing recoil-free firing. Mobile FPS unmeasured.
 
 Jump art pass: immediate elastic compression on takeoff, brief stretch and soft landing compression/recovery. Existing 7.2 initial vertical speed, gravity, jump timing, hitboxes, movement and aim remain unchanged. Per-actor transforms reuse existing batches; optional jump/landing counters sync across snapshots (map protocol 19 unchanged).
+
+Fire look: 2px initial touch slop instead of the entire FIRE button radius; continuous drag aiming anywhere after activation. Unscoped touch sensitivity during firing +40%, including separate look finger. Normal touch, scoped and desktop mouse sensitivity unchanged. No server protocol change.
