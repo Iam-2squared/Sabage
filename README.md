@@ -52,3 +52,5 @@ Jump art pass: immediate elastic compression on takeoff, brief stretch and soft 
 Fire look: 2px initial touch slop instead of the entire FIRE button radius; continuous drag aiming anywhere after activation. Unscoped touch sensitivity during firing +40%, including separate look finger. Normal touch, scoped and desktop mouse sensitivity unchanged. No server protocol change.
 
 Map 21 pump tuning: 5 pellets, 32 body / 44 head each at <=5m (160/220 max raw volley), linear falloff to 25% at 20m then zero at 28m. Existing .85s cooldown and spread retained. All pellets resolve against the same pre-damage target state, preventing same-volley penetration. Assault/sniper unchanged.
+
+PC weapon switching: mouse wheel down cycles assault → pump → sniper → assault, up reverses. No switching animation/cooldown; local HUD changes immediately and the model updates on the next frame. Existing server input cadence and shot cooldown are unchanged. Scroll inside chat and presence UI is not intercepted.

@@ -170,6 +170,7 @@ function boot() {
   let screen: Screen = 'start';
   let firstPerson=false;
   let selectedWeapon:WeaponType='assault';
+  const weaponOrder:readonly WeaponType[]=['assault','pump','sniper'];
   const weaponSlots=[...document.querySelectorAll<HTMLButtonElement>('[data-weapon]')];
   function selectWeapon(weapon:WeaponType){
     if(selectedWeapon!==weapon)controls.setScopeAllowed(weapon==='sniper');
@@ -200,6 +201,16 @@ function boot() {
     const weapon=({'Digit1':'assault','Digit2':'pump','Digit3':'sniper'} as const)[e.code as 'Digit1'|'Digit2'|'Digit3'];
     if(weapon){e.preventDefault();selectWeapon(weapon);}
   });
+  // Wheel events are handled immediately, including pointer-locked mouse
+  // input. One step per vertical event, no animation gate or debounce.
+  element('app').addEventListener('wheel',e=>{
+    if(screen!=='battle'||observing||chatEditing||e.ctrlKey||e.metaKey||e.altKey||!Number.isFinite(e.deltaY)||e.deltaY===0||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+    if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable],#online-players,#arena-chat-form'))return;
+    if(client&&!playersPanel.hidden)return;
+    e.preventDefault();
+    const index=weaponOrder.indexOf(selectedWeapon),step=e.deltaY>0?1:-1;
+    selectWeapon(weaponOrder[(index+step+weaponOrder.length)%weaponOrder.length]);
+  },{passive:false});
   const chatForm=element<HTMLFormElement>('arena-chat-form'),chatInput=element<HTMLInputElement>('chat-input');
   const chatLog=element('arena-chat-log'),chatStatus=element('chat-status');
   let chatEditing=false,chatComposing=false,chatHadMouseLock=false,chatKey='',chatStatusTimer:ReturnType<typeof setTimeout>|undefined;
