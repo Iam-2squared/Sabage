@@ -902,7 +902,7 @@ export class Simulation {
         const ray=direction(yaw,pitch);
         // Reconstruct shoulder camera and collision on the server.
         let origin:Vec3|undefined;
-        if(!input.firstPerson&&!(a.weapon==='sniper'&&input.scoped)){
+        if(!input.firstPerson&&!(a.weapon==='sniper'&&'scoped' in input&&input.scoped)){
           const anchor={x:a.x,y:a.y+2.32,z:a.z};
           const desired={x:anchor.x-ray.x*5.8+Math.cos(yaw)*0.7,y:Math.max(0.55,anchor.y-ray.y*5.8+0.5),z:anchor.z-ray.z*5.8-Math.sin(yaw)*0.7};
           const offset={x:desired.x-anchor.x,y:desired.y-anchor.y,z:desired.z-anchor.z};

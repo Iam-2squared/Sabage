@@ -406,12 +406,12 @@ export class GameRenderer {
       }
     }
     this.streaks.count=this.glow.count=this.bursts.count=0;
-    const pose=this.fxPose,a=this.fxA,b=this.fxB,color=this.fxColor;
+    const fxPose=this.fxPose,a=this.fxA,b=this.fxB,color=this.fxColor;
     const point=(shot:Shot,t:number,v:THREE.Vector3)=>v.set(shot.from.x+(shot.to.x-shot.from.x)*t,shot.from.y+(shot.to.y-shot.from.y)*t+(shot.arcRise??0)*t*(1-t),shot.from.z+(shot.to.z-shot.from.z)*t);
     const burst=(p:Point,r:number,c:number)=>{
       if(this.bursts.count>=128)return;
-      pose.position.set(p.x,p.y,p.z);pose.quaternion.identity();pose.scale.setScalar(r);pose.updateMatrix();
-      const n=this.bursts.count++;this.bursts.setMatrixAt(n,pose.matrix);this.bursts.setColorAt(n,color.setHex(c));
+      fxPose.position.set(p.x,p.y,p.z);fxPose.quaternion.identity();fxPose.scale.setScalar(r);fxPose.updateMatrix();
+      const n=this.bursts.count++;this.bursts.setMatrixAt(n,fxPose.matrix);this.bursts.setColorAt(n,color.setHex(c));
     };
     const flashed=new Set<number>();
     for(const t of this.tracers){
@@ -420,12 +420,12 @@ export class GameRenderer {
       if(age<=duration&&this.streaks.count<64){
         point(shot,back,a);point(shot,front,b);const span=a.distanceTo(b);
         if(span>.001){
-          pose.position.copy(a).lerp(b,.5);pose.quaternion.setFromUnitVectors(this.fxAxis,b.sub(a).normalize());
+          fxPose.position.copy(a).lerp(b,.5);fxPose.quaternion.setFromUnitVectors(this.fxAxis,b.sub(a).normalize());
           const w=shot.weapon==='pump'?.022:shot.weapon==='sniper'?.037:.028;
-          pose.scale.set(w,span,w);pose.updateMatrix();
-          const n=this.streaks.count++;this.streaks.setMatrixAt(n,pose.matrix);this.streaks.setColorAt(n,color.setHex(0xffe9b0));
-          pose.scale.set(w*3,span,w*3);pose.updateMatrix();
-          const g=this.glow.count++;this.glow.setMatrixAt(g,pose.matrix);this.glow.setColorAt(g,color.setHex(0xffa52a));
+          fxPose.scale.set(w,span,w);fxPose.updateMatrix();
+          const n=this.streaks.count++;this.streaks.setMatrixAt(n,fxPose.matrix);this.streaks.setColorAt(n,color.setHex(0xffe9b0));
+          fxPose.scale.set(w*3,span,w*3);fxPose.updateMatrix();
+          const g=this.glow.count++;this.glow.setMatrixAt(g,fxPose.matrix);this.glow.setColorAt(g,color.setHex(0xffa52a));
         }
       }
       if(age<.055&&!flashed.has(shot.shooterId)){
