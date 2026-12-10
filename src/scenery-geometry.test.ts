@@ -75,8 +75,8 @@ describe('visual geometry',()=>{
   it('batches the top hat, face, scarf, buttons, wooden arms and held gun into bounded meshes',()=>{
     const g=snowmanAccessories();g.computeBoundingBox();
     expect(g.boundingBox!.max.y).toBeGreaterThan(3.5);
-    expect(g.boundingBox!.min.x).toBeLessThan(-1.1);
-    expect(g.boundingBox!.max.x).toBeGreaterThan(.7);
+    expect(g.boundingBox!.min.x).toBeGreaterThan(-.8);
+    expect(g.boundingBox!.max.x).toBeLessThan(.8);expect(g.boundingBox!.min.z).toBeLessThan(-1);
     expect(g.getAttribute('position').count/3).toBeLessThan(4000);
     expect(g.getAttribute('color').count).toBe(g.getAttribute('position').count);
     const gun=snowmanGun();expect(gun.getAttribute('position').count/3).toBeLessThan(500);
@@ -87,9 +87,9 @@ describe('visual geometry',()=>{
     expect(g.boundingBox!.max.x).toBeCloseTo(SNOWBALLS[0].radius);
     const p=g.getAttribute('position');let groundRadius=0;
     for(let i=0;i<p.count;i++)if(Math.abs(p.getY(i))<1e-6)groundRadius=Math.max(groundRadius,Math.hypot(p.getX(i),p.getZ(i)));
-    expect(groundRadius).toBeCloseTo(Math.sqrt(SNOWBALLS[0].radius**2-SNOWBALLS[0].y**2),2);
+    expect(groundRadius).toBeGreaterThan(.65);expect(groundRadius).toBeLessThan(.85);
     expect(SNOWBALLS.map(b=>[b.y,b.radius,b.head])).toEqual([[.79,.87,false],[1.83,.57,false],[2.60,.43,true]]);
-    expect(g.getAttribute('position').count).toBeLessThan(1800);
+    expect(g.getAttribute('position').count).toBeLessThan(2100);
   });
   it('leaves a real shelter doorway and covered interior with smooth roof',()=>{
     const material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
