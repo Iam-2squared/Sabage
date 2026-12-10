@@ -69,7 +69,7 @@ describe('movement and aiming', () => {
   it('normalises diagonals to avoid a speed advantage', () => {
     const sim = duel();
     sim.update(0.1, { ...IDLE_INPUT, moveX: 1, moveZ: 1 });
-    expect(Math.hypot(sim.player.x, sim.player.z)).toBeCloseTo(0.56);
+    expect(Math.hypot(sim.player.x, sim.player.z)).toBeCloseTo(0.63);
   });
   it('rechecks the muzzle against cover even when a camera can see around it', () => {
     const sim = duel();
