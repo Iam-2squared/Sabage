@@ -49,7 +49,7 @@ export const HEAD_DAMAGE = 52;
 export const WALK_SPEED = 6.3;
 export const SPRINT_SPEED = 10.2;
 export const SNEAK_SPEED = 3.2;
-export const JUMP_SPEED = 11.8;
+export const JUMP_SPEED = 13;
 export const SNEAK_SCALE = .8;
 export const MELT_BASE={y:.18,radius:.86,verticalScale:.38,head:false} as const;
 const HIT_REGIONS=[...SNOWBALLS,MELT_BASE] as const;
@@ -57,7 +57,7 @@ export function postureScale(a:Actor):number{return a.sneaking?SNEAK_SCALE:1;}
 export function movementSpeed(input:PlayerInput):number{return input.sneak?SNEAK_SPEED:input.sprint?SPRINT_SPEED:WALK_SPEED;}
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '24';
+export const ARENA_MAP_VERSION = '25';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
