@@ -65,6 +65,7 @@ describe('continuous online arena',()=>{
     Object.assign(c,{x:2,z:-5,y:0,shield:100,hp:100});
     Object.assign(d,{x:-2.5,z:-5,y:0,shield:100,hp:100});
     expect(validWeapon('rocket')).toBe('rocket');
+    for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
     s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:'rocket',shoot:true,firstPerson:true}]]));
     expect(b.shield).toBe(0);expect(b.hp).toBe(90);
     expect(c.shield).toBeLessThan(100);expect(c.hp).toBe(100);
