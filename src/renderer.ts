@@ -62,6 +62,9 @@ export class GameRenderer {
   private readonly streaks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,5),new THREE.MeshBasicMaterial({color:0xffffff}),64);
   private readonly glow = new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,5),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.28,depthWrite:false,blending:THREE.AdditiveBlending}),64);
   private readonly bursts = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.8,depthWrite:false,blending:THREE.AdditiveBlending}),128);
+  // Bounded, shared cosmetic batches; visible only while a rocket is on screen.
+  private readonly rocketBodies=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.10,.35,4,10),new THREE.MeshBasicMaterial({color:0xb63f34}),64);
+  private readonly rocketSmoke=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.32,depthWrite:false}),192);
   private readonly fxPose=new THREE.Object3D();
   private readonly fxA=new THREE.Vector3();
   private readonly fxB=new THREE.Vector3();
@@ -156,7 +159,7 @@ export class GameRenderer {
     this.disposables.push(boundaryGeometry, boundaryMaterial, wallGeometry, wallMaterial,
       this.snowGeometry, this.accessoryGeometry, this.gunGeometry, this.pumpGeometry, this.sniperGeometry, this.rocketGeometry, this.snow, this.accessoryMaterial, this.shadowGeometry, this.shadowMaterial);
     this.disposables.push(this.crystalGeometry, this.crystalMaterial);
-    for(const batch of [this.streaks,this.glow,this.bursts]){
+    for(const batch of [this.streaks,this.glow,this.bursts,this.rocketBodies,this.rocketSmoke]){
       batch.count=0;batch.frustumCulled=false;batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.scene.add(batch);this.disposables.push(batch.geometry,batch.material);
     }
@@ -401,7 +404,7 @@ export class GameRenderer {
     // Cosmetic flight only: server damage remains instantaneous and final.
     // A fixed budget of three instanced batches, no per-shot lights or meshes.
     for(let i=this.tracers.length-1;i>=0;i--){
-      const t=this.tracers[i];t.age+=dt;if(t.age>t.duration+.075)this.tracers.splice(i,1);
+      const t=this.tracers[i];t.age+=dt;if(t.age>t.duration+(t.shot.weapon==='rocket'?.52:.075))this.tracers.splice(i,1);
     }
     if(this.lastShots!==sim.shots){
       this.lastShots=sim.shots;
@@ -416,7 +419,7 @@ export class GameRenderer {
         this.tracers.push({shot,age:.008,duration,length,flash});
       }
     }
-    this.streaks.count=this.glow.count=this.bursts.count=0;
+    this.streaks.count=this.glow.count=this.bursts.count=this.rocketBodies.count=this.rocketSmoke.count=0;
     const fxPose=this.fxPose,a=this.fxA,b=this.fxB,color=this.fxColor;
     const point=(shot:Shot,t:number,v:THREE.Vector3)=>v.set(shot.from.x+(shot.to.x-shot.from.x)*t,shot.from.y+(shot.to.y-shot.from.y)*t+(shot.arcRise??0)*t*(1-t),shot.from.z+(shot.to.z-shot.from.z)*t);
     const burst=(p:Point,r:number,c:number)=>{
@@ -424,10 +427,33 @@ export class GameRenderer {
       fxPose.position.set(p.x,p.y,p.z);fxPose.quaternion.identity();fxPose.scale.setScalar(r);fxPose.updateMatrix();
       const n=this.bursts.count++;this.bursts.setMatrixAt(n,fxPose.matrix);this.bursts.setColorAt(n,color.setHex(c));
     };
+    const smoke=(p:Point,r:number,c:number)=>{
+      if(this.rocketSmoke.count>=192)return;
+      fxPose.position.set(p.x,p.y,p.z);fxPose.quaternion.identity();fxPose.scale.set(r,r*.82,r);fxPose.updateMatrix();
+      const n=this.rocketSmoke.count++;this.rocketSmoke.setMatrixAt(n,fxPose.matrix);this.rocketSmoke.setColorAt(n,color.setHex(c));
+    };
     const flashed=new Set<number>();
     for(const t of this.tracers){
       const {shot,age,duration,length}=t;
       const front=Math.min(1,age/duration),back=Math.max(0,front-Math.min(.85,(shot.weapon==='sniper'?10:5)/length));
+      if(shot.weapon==='rocket'){
+        if(age<=duration&&this.rocketBodies.count<64){
+          point(shot,front,a);point(shot,Math.max(0,front-.025),b);
+          const direction=this.fxB.sub(this.fxA).negate();
+          if(direction.lengthSq()>.000001){
+            fxPose.position.copy(a);fxPose.quaternion.setFromUnitVectors(this.fxAxis,direction.normalize());fxPose.scale.setScalar(1);fxPose.updateMatrix();
+            this.rocketBodies.setMatrixAt(this.rocketBodies.count++,fxPose.matrix);
+          }
+          point(shot,Math.max(0,front-.018),b);burst(b,.19,0xffc56a);
+        }
+        // Smoke persists for a moment behind the moving cosmetic projectile.
+        for(let i=1;i<=8;i++){
+          const lag=i*.042,t=(age-lag)/duration;
+          if(t<0||t>1)continue;
+          point(shot,t,a);a.y+=lag*.48;
+          smoke(a,.13+i*.036,i<3?0x9da5aa:0x687780);
+        }
+      }
       if(age<=duration&&this.streaks.count<64){
         point(shot,back,a);point(shot,front,b);const span=a.distanceTo(b);
         if(span>.001){
@@ -443,11 +469,22 @@ export class GameRenderer {
         flashed.add(shot.shooterId);burst(t.flash,.13+.22*(1-age/.055),0xffc45b);
       }
       if(shot.impact&&age>=duration){
-        const k=Math.max(0,1-(age-duration)/.075);
-        burst(shot.to,shot.weapon==='rocket'?.45+1.35*k:.08+.16*k,shot.weapon==='rocket'?0xff8b3e:(shot.shieldDamage??0)>0?0x56c5ff:0xffd6a0);
+        if(shot.weapon==='rocket'){
+          const t=Math.min(1,(age-duration)/.52),fade=1-t;
+          if(t<.30){burst(shot.to,.35+1.6*Math.sin(t/.30*Math.PI*.5),0xff9b42);burst(shot.to,.22+.7*fade,0xffe2a2);}
+          for(let i=0;i<8;i++){
+            const angle=i*Math.PI/4;
+            const p={x:shot.to.x+Math.cos(angle)*t*1.9,y:shot.to.y+.12+t*(.8+(i%3)*.2),z:shot.to.z+Math.sin(angle)*t*1.9};
+            smoke(p,(.27+t*.65)*Math.sqrt(fade),0x66717b);
+            if(t<.65)burst(p,.085*Math.sqrt(fade),0xffae4c);
+          }
+        }else{
+          const k=Math.max(0,1-(age-duration)/.075);
+          burst(shot.to,.08+.16*k,(shot.shieldDamage??0)>0?0x56c5ff:0xffd6a0);
+        }
       }
     }
-    for(const batch of [this.streaks,this.glow,this.bursts]){
+    for(const batch of [this.streaks,this.glow,this.bursts,this.rocketBodies,this.rocketSmoke]){
       batch.instanceMatrix.needsUpdate=true;if(batch.instanceColor)batch.instanceColor.needsUpdate=true;
     }
     this.renderer.render(this.scene, this.camera);
@@ -533,7 +570,7 @@ export class GameRenderer {
         if (child instanceof THREE.InstancedMesh) child.dispose();
       }
     }
-    this.crystalBatch.dispose();
+    this.crystalBatch.dispose();this.rocketBodies.dispose();this.rocketSmoke.dispose();
     for(const materials of this.actorBatches.values())for(const batch of materials.values())batch.dispose();
     this.renderer.dispose();
     this.canvas.remove();

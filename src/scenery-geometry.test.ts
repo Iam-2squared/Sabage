@@ -107,3 +107,14 @@ describe('visual geometry',()=>{
     roof.geometry.computeBoundingBox();expect(roof.geometry.boundingBox!.max.y).toBeCloseTo(5.5);
   });
 });
+
+
+describe('rocket visual prop',()=>{
+  it('has finite bounded geometry and a distinct painted palette',()=>{
+    const g=snowmanGun('rocket'),p=g.getAttribute('position'),c=g.getAttribute('color');
+    expect(p.count).toBe(c.count);expect(p.count/3).toBeLessThan(6000);expect(p.count/3).toBeGreaterThan(1000);
+    expect(Array.from(p.array).every(Number.isFinite)).toBe(true);
+    g.computeBoundingBox();expect(g.boundingBox!.min.z).toBeLessThan(-1.4);expect(g.boundingBox!.max.z).toBeLessThan(.8);
+    expect(Array.from(c.array).some(v=>v>.8)).toBe(true);g.dispose();
+  });
+});

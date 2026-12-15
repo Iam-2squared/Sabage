@@ -404,14 +404,51 @@ export function snowmanGun(weapon:WeaponType='assault'):THREE.BufferGeometry{
   const pieces:{g:THREE.BufferGeometry,color:number}[]=[];
   const put=(g:THREE.BufferGeometry,color:number,x:number,y:number,z:number)=>{g.translate(x,y,z);pieces.push({g,color});};
   if(weapon==='rocket'){
-    const tube=(r1:number,r2:number,len:number,color:number,z:number)=>{const g=new THREE.CylinderGeometry(r1,r2,len,10);g.rotateX(Math.PI/2);put(g,color,0,0,z);};
-    tube(.16,.16,1.18,0x75805a,-.11);
-    tube(.20,.20,.18,0x34434b,-.65);
-    tube(.20,.20,.15,0x34434b,.46);
-    tube(.13,.18,.40,0xb8483e,-.84);
-    tube(.035,.13,.18,0xb8483e,-1.13);
-    put(new THREE.BoxGeometry(.12,.26,.15),0x465348,0,-.18,-.02);
-    put(new THREE.BoxGeometry(.10,.22,.14),0x465348,0,-.16,-.40);
+    // Stylised game prop: bevelled rings, layered olive housing and painted shark motif.
+    const tube=(front:number,rear:number,len:number,color:number,z:number)=>{const g=new THREE.CylinderGeometry(front,rear,len,16);g.rotateX(-Math.PI/2);put(g,color,0,0,z);};
+    const box=(w:number,h:number,d:number,color:number,x:number,y:number,z:number)=>put(new THREE.BoxGeometry(w,h,d),color,x,y,z);
+    const ring=(r:number,width:number,color:number,z:number)=>{const g=new THREE.TorusGeometry(r,width,5,16);put(g,color,0,0,z);};
+    const oval=(x:number,y:number,z:number,sx:number,sy:number,sz:number,color:number)=>{const g=new THREE.SphereGeometry(1,10,6);g.scale(sx,sy,sz);put(g,color,x,y,z);};
+    tube(.151,.172,.78,0x747d57,.16);
+    tube(.175,.159,.37,0x4b5745,-.41);
+    tube(.176,.176,.21,0x333b3d,.48);
+    tube(.19,.177,.12,0x242e31,.61);
+    tube(.175,.19,.065,0x78817a,.69);
+    for(const z of [.39,.22,-.08,-.35,-.53])ring(z<-.3?.174:.163,.012,0x969d8c,z);
+    tube(.231,.174,.18,0x343e40,-.62);
+    tube(.228,.228,.055,0x727c77,-.735);
+    ring(.218,.018,0x222a2d,-.77);
+    tube(.106,.106,.14,0x444c50,-.81);
+    tube(.18,.10,.17,0x954137,-.94);
+    tube(.174,.18,.27,0xb83c36,-1.16);
+    tube(.055,.174,.18,0xcf5146,-1.385);
+    tube(.045,.055,.05,0x343a40,-1.50);
+    ring(.125,.012,0x697278,-1.02);
+    for(const side of [-1,1]){
+      box(.035,.14,.53,0x38463b,side*.153,.035,-.14);
+      for(let i=0;i<5;i++)box(.024,.105,.022,0x838b75,side*.18,.035,-.34+i*.07);
+      for(const z of [.06,-.39])oval(side*.174,.072,z,.013,.024,.024,0x9aa29c);
+      // Shark paint is decorative geometry, slightly proud of the red shell.
+      oval(side*.164,-.025,-1.18,.018,.072,.145,0x292831);
+      oval(side*.151,.075,-1.29,.024,.032,.063,0xf3eee3);
+      oval(side*.172,.073,-1.305,.009,.018,.021,0x27292b);
+      for(let i=0;i<5;i++){
+        const z=-1.285+i*.043;
+        for(const row of [-1,1]){
+          const tooth=new THREE.BufferGeometry();
+          const x=side*.185,y=row*.047-.025;
+          tooth.setAttribute('position',new THREE.Float32BufferAttribute([x,y,z-.014,x,y,z+.014,x,y-row*.038,z,x,y,z-.014,x,y-row*.038,z,x,y,z+.014],3));
+          tooth.computeVertexNormals();pieces.push({g:tooth,color:0xf3eee3});
+        }
+      }
+    }
+    box(.15,.085,.38,0x2b3437,0,.18,-.14);
+    for(let i=0;i<6;i++)box(.17,.025,.028,0x606a65,0,.23,-.29+i*.06);
+    const grip=new THREE.BoxGeometry(.12,.26,.15);grip.rotateX(-.22);put(grip,0x3f4a40,0,-.22,-.02);
+    const frontGrip=new THREE.BoxGeometry(.11,.24,.14);frontGrip.rotateX(.12);put(frontGrip,0x66734f,0,-.22,-.40);
+    for(let i=0;i<4;i++)box(.124,.018,.153,0x323e35,0,-.15-i*.042,-.02);
+    box(.14,.035,.20,0x242d30,0,-.105,-.15);
+    box(.14,.095,.028,0x242d30,0,-.15,-.25);
     return mergeColored(pieces);
   }
   const length=weapon==='sniper'?1.0:weapon==='pump'?.78:.66;
