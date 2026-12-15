@@ -205,7 +205,7 @@ test.describe('mobile landscape', () => {
     await start(page, true); await isolateControls(page);
     await page.locator('#jump').tap();
     const height = () => page.evaluate(() => (window as any).__SABAGE__.simulation.player.y);
-    await expect.poll(height).toBeGreaterThan(4.3);
+    await expect.poll(height).toBeGreaterThan(7.0);
     await expect.poll(height).toBe(0);
   });
 
