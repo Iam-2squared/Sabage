@@ -233,7 +233,7 @@ test.describe('mobile landscape', () => {
     await touch(cdp,'touchStart',[moving]);
     await expect.poll(async()=> (await state(page)).moveY).toBeGreaterThan(.3);
     const active=[moving];
-    for(const [id,weapon] of [[2,'pump'],[3,'sniper'],[4,'assault']] as const){
+    for(const [id,weapon] of [[2,'pump'],[3,'sniper'],[4,'rocket'],[5,'assault']] as const){
       const slot=await center(page,'[data-weapon='+weapon+']');
       const before=await state(page);
       active.push({id,...slot});
@@ -494,7 +494,7 @@ test('stylized world artwork is static and the ladder instruction is removed',as
 });
 
 
-test('three square weapon buttons switch by unlocked mouse and numeric keys while moving',async({page})=>{
+test('four square weapon buttons switch by unlocked mouse and numeric keys while moving',async({page})=>{
   await page.addInitScript(()=>{HTMLElement.prototype.requestPointerLock=()=>Promise.reject(new Error('Test unlocked weapon controls'));});
   await start(page);await isolateControls(page);
   await page.keyboard.down('w');
@@ -506,6 +506,11 @@ test('three square weapon buttons switch by unlocked mouse and numeric keys whil
   await expect(page.locator('[data-weapon=sniper]')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#scope')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('sniper');
+  await page.keyboard.press('Digit4');
+  await expect(page.locator('[data-weapon=rocket]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#scope')).toBeHidden();
+  await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('rocket');
+  await expect(page.locator('.weapon-slot')).toHaveCount(4);
   expect((await state(page)).moveY).toBe(1);
   await page.keyboard.up('w');
   expect(await page.locator('#weapon-bar img').evaluateAll(imgs=>imgs.every(i=>(i as HTMLImageElement).complete&&(i as HTMLImageElement).naturalWidth===56))).toBe(true);
@@ -538,8 +543,12 @@ test('wheel cycles both directions immediately while moving and firing, and clea
   await page.mouse.down({button:'right'});await page.mouse.up({button:'right'});
   await expect(page.locator('#scope-mask')).toBeVisible();
   await page.mouse.wheel(0,100);
-  await expect(page.locator('[data-weapon=assault]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('[data-weapon=rocket]')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('#scope-mask')).toBeHidden();
+  await page.mouse.wheel(0,100);
+  await expect(page.locator('[data-weapon=assault]')).toHaveAttribute('aria-pressed','true');
+  await page.mouse.wheel(0,-100);
+  await expect(page.locator('[data-weapon=rocket]')).toHaveAttribute('aria-pressed','true');
   await page.mouse.wheel(0,-100);
   await expect(page.locator('[data-weapon=sniper]')).toHaveAttribute('aria-pressed','true');
   // Dispatch several events in one frame: every one must be processed.
@@ -553,7 +562,7 @@ test('wheel cycles both directions immediately while moving and firing, and clea
     }
     return states;
   });
-  expect(result).toEqual(['assault','pump','assault','sniper','pump']);
+  expect(result).toEqual(['rocket','assault','rocket','sniper','pump']);
   await expect.poll(()=>page.evaluate(()=> (window as any).__SABAGE__.simulation.player.weapon)).toBe('pump');
   expect(await state(page)).toMatchObject({moveY:1,firing:true,scoped:false});
   await page.mouse.up({button:'left'});await page.keyboard.up('w');

@@ -311,7 +311,7 @@ button{font:inherit;cursor:pointer;border:0;touch-action:none;color:inherit}butt
 
 
 /* The bottom row starts immediately to the right of the joystick. */
-#battle-screen{--hud-left:calc(max(26px,env(safe-area-inset-left)) + 132px);--hud-right:max(108px,calc(env(safe-area-inset-right) + 96px));--hud-bottom:max(4px,env(safe-area-inset-bottom));--slot:clamp(32px,5.8vw,49px);--slots:calc(3 * var(--slot) + 8px);--hud-space:calc(100vw - var(--hud-left) - var(--hud-right) - var(--slots) - 12px);--hp-width:min(190px,calc(var(--hud-space) * .60));--msg-width:min(145px,calc(var(--hud-space) * .40));}
+#battle-screen{--hud-left:calc(max(26px,env(safe-area-inset-left)) + 132px);--hud-right:max(108px,calc(env(safe-area-inset-right) + 96px));--hud-bottom:max(4px,env(safe-area-inset-bottom));--slot:clamp(32px,5.8vw,49px);--slots:calc(4 * var(--slot) + 12px);--hud-space:calc(100vw - var(--hud-left) - var(--hud-right) - var(--slots) - 12px);--hp-width:min(190px,calc(var(--hud-space) * .60));--msg-width:min(145px,calc(var(--hud-space) * .40));}
 #battle-screen .health-panel{left:var(--hud-left);width:var(--hp-width);bottom:var(--hud-bottom);transform:none;}
 #battle-screen .health-panel.damage-shake{animation-name:hp-shake}
 #battle-screen #arena-chat-form:not(.editing){left:calc(var(--hud-left) + var(--hp-width) + 6px);width:var(--msg-width);bottom:var(--hud-bottom);height:30px;padding:0 3px;gap:1px;}
