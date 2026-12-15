@@ -58,22 +58,28 @@ describe('continuous online arena',()=>{
     }
   });
   it('resolves rocket direct and splash damage on the server, respects cover and cooldown',()=>{
-    const s=new Simulation(7,true),a=s.joinOnline(),b=s.joinOnline(),c=s.joinOnline(),d=s.joinOnline();
+    const s=new Simulation(7,true),a=s.joinOnline(),b=s.joinOnline(),c=s.joinOnline(),d=s.joinOnline(),e=s.joinOnline(),f=s.joinOnline();
     s.obstacles=[{x:-1.25,z:-5,width:.2,depth:3,height:4}];s.crystals=[];
     Object.assign(a,{x:0,z:0,y:0,shield:0,hp:100});
     Object.assign(b,{x:0,z:-5,y:0,shield:100,hp:100});
     Object.assign(c,{x:2,z:-5,y:0,shield:100,hp:100});
     Object.assign(d,{x:-2.5,z:-5,y:0,shield:100,hp:100});
+    Object.assign(e,{x:5.5,z:-5,y:0,shield:100,hp:100});
+    Object.assign(f,{x:8,z:-5,y:0,shield:100,hp:100});
     expect(validWeapon('rocket')).toBe('rocket');
     for(let i=0;i<6;i++)s.stepOnline(.1,new Map());
     s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:'rocket',shoot:true,firstPerson:true}]]));
     expect(b.shield).toBe(0);expect(b.hp).toBe(90);
     expect(c.shield).toBeLessThan(100);expect(c.hp).toBe(100);
     expect(d.shield).toBe(100);expect(a.hp).toBe(100);
+    expect(e.shield).toBeLessThan(100);expect(f.shield).toBe(100);
+    expect(s.fireCooldown(a.id).duration).toBe(2.4);expect(s.fireCooldown(a.id).remaining).toBeGreaterThan(2.2);
     expect(s.shots[0]).toMatchObject({weapon:'rocket',impact:true,damage:110});
     expect(s.shots.some(x=>x.hitId===c.id&&(x.damage??0)>0)).toBe(true);
     s.stepOnline(.1,new Map([[a.id,{...IDLE_INPUT,weapon:'assault',shoot:true,firstPerson:true}]]));
-    expect(a.shotsFired).toBe(1);
+    expect(a.shotsFired).toBe(1);expect(s.fireCooldown(a.id).duration).toBe(2.4);
+    for(let i=0;i<25;i++)s.stepOnline(.1,new Map());
+    expect(s.fireCooldown(a.id).remaining).toBe(0);
   });
   it('joins only real players, never shrinks or ends, respawns and preserves kills',()=>{
     const s=new Simulation(4,true);expect(s.actors).toHaveLength(0);
@@ -110,7 +116,7 @@ describe('expanded arena',()=>{
     expect(secondTier()).toHaveLength(59);
     expect(Math.max(...secondTier().map(o=>o.height))).toBe(PARKOUR_TOP);
     expect(BUILDING_SITES).toHaveLength(4);
-    expect(ARENA_MAP_VERSION).toBe('22');
+    expect(ARENA_MAP_VERSION).toBe('23');
     for(let i=0;i<20;i++){const p=a.joinOnline();expect(a.obstacles.some(o=>(o.bottom??0)<BODY_HEIGHT&&circleTouchesObstacle(p.x,p.z,BODY_RADIUS,o))).toBe(false);}
     expect(a.crystals.every(c=>a.obstacles.every(o=>(o.bottom??0)>=1.8||!circleTouchesObstacle(c.x,c.z,.9,o)))).toBe(true);
     expect(a.crystals.every(c=>Math.max(Math.abs(c.x),Math.abs(c.z))<ONLINE_HALF_SIZE)).toBe(true);

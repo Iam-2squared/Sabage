@@ -567,3 +567,19 @@ test('wheel cycles both directions immediately while moving and firing, and clea
   expect(await state(page)).toMatchObject({moveY:1,firing:true,scoped:false});
   await page.mouse.up({button:'left'});await page.keyboard.up('w');
 });
+
+
+test('cooldown perimeter follows actual shot and remains active across weapon switching',async({page})=>{
+  await page.addInitScript(()=>{HTMLElement.prototype.requestPointerLock=()=>Promise.reject(new Error('test'));});
+  await start(page);await isolateControls(page);await page.keyboard.press('Digit4');
+  const rocket=page.locator('[data-weapon=rocket]'),sniper=page.locator('[data-weapon=sniper]');
+  await expect(rocket).not.toHaveClass(/cooling/);
+  await page.mouse.move(750,140);await page.mouse.down({button:'left'});
+  await expect(rocket).toHaveClass(/cooling/);await page.mouse.up({button:'left'});
+  await expect(rocket.locator('.weapon-cooldown')).toBeVisible();
+  const before=await rocket.locator('path').getAttribute('stroke-dasharray');
+  await page.keyboard.press('Digit3');await expect(sniper).toHaveClass(/cooling/);
+  await expect.poll(()=>sniper.locator('path').getAttribute('stroke-dasharray')).not.toBe(before);
+  await expect(sniper).not.toHaveClass(/cooling/,{timeout:7000});
+  await expect(sniper.locator('.weapon-cooldown')).toBeHidden();
+});

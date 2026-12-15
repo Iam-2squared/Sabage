@@ -134,7 +134,8 @@ export class Arena extends DurableObject<Env>{
     try{
       const body=shared??this.snapshotBody(shots);
       const ranking=JSON.stringify(this.leaders.map((r,i)=>({rank:i+1,name:r.name,kills:r.kills,self:r.member===p.member.id})));
-      p.ws.send(body+',"self":'+p.actor.id+',"ranking":'+ranking+'}');
+      const cooldown=JSON.stringify(this.sim.fireCooldown(p.actor.id));
+      p.ws.send(body+',"self":'+p.actor.id+',"ranking":'+ranking+',"fireCooldown":'+cooldown+'}');
     }catch{this.remove(p);}
   }
   private tick(){

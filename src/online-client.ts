@@ -1,8 +1,8 @@
-import { ARENA_MAP_VERSION, type Actor, type Crystal, type Shot, type PlayerInput, type KillEvent } from './simulation';
+import { ARENA_MAP_VERSION, type Actor, type Crystal, type Shot, type PlayerInput, type KillEvent, type FireCooldown } from './simulation';
 import {CHAT_INTERVAL,cleanChat,readChat,type ChatMessage} from './chat';
 type Member={name:string};
 export type RankingEntry={rank:number;name:string;kills:number;self:boolean};
-type Snapshot={killFeed?:KillEvent[];ranking:RankingEntry[];seq:number;self:number;actors:Actor[];crystals:Crystal[];shots:Shot[];elapsed:number};
+type Snapshot={fireCooldown?:FireCooldown;killFeed?:KillEvent[];ranking:RankingEntry[];seq:number;self:number;actors:Actor[];crystals:Crystal[];shots:Shot[];elapsed:number};
 export class OnlineClient{
   member:Member|null=null; snapshot:Snapshot|null=null; snapshotReceivedAt=0; onDisconnect:()=>void=()=>{};
   chat:ChatMessage[]=[];onChat:()=>void=()=>{};onChatError:(reason:string)=>void=()=>{};

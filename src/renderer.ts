@@ -1,6 +1,6 @@
 import {updateJumpPose,jumpVisualScale,type JumpPoseState} from './jump-pose';
 import * as THREE from 'three';
-import { postureScale, validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor, type Shot } from './simulation';
+import { ROCKET_SPLASH_RADIUS, postureScale, validWeapon, SNOWBALLS, NAME_HEIGHT, Simulation, MAX_CRYSTALS, rayObstacle, isArtificial, groundShelterSites, upperShelterSites, TIER_HEIGHTS, LIGHTHOUSE, type Actor, type Shot } from './simulation';
 import { solidSurface, snowmanGeometry, shelterWallGeometry, shelterRoofGeometry, glacierCliffs, snowGround, arenaArt, facilitySigns, roofDetails, snowmanAccessories, snowmanGun, buildingDetails, fortressArt } from './scenery-geometry';
 
 type Point = { x: number; y: number; z: number };
@@ -404,7 +404,7 @@ export class GameRenderer {
     // Cosmetic flight only: server damage remains instantaneous and final.
     // A fixed budget of three instanced batches, no per-shot lights or meshes.
     for(let i=this.tracers.length-1;i>=0;i--){
-      const t=this.tracers[i];t.age+=dt;if(t.age>t.duration+(t.shot.weapon==='rocket'?.52:.075))this.tracers.splice(i,1);
+      const t=this.tracers[i];t.age+=dt;if(t.age>t.duration+(t.shot.weapon==='rocket'?.72:.075))this.tracers.splice(i,1);
     }
     if(this.lastShots!==sim.shots){
       this.lastShots=sim.shots;
@@ -470,13 +470,13 @@ export class GameRenderer {
       }
       if(shot.impact&&age>=duration){
         if(shot.weapon==='rocket'){
-          const t=Math.min(1,(age-duration)/.52),fade=1-t;
-          if(t<.30){burst(shot.to,.35+1.6*Math.sin(t/.30*Math.PI*.5),0xff9b42);burst(shot.to,.22+.7*fade,0xffe2a2);}
-          for(let i=0;i<8;i++){
-            const angle=i*Math.PI/4;
-            const p={x:shot.to.x+Math.cos(angle)*t*1.9,y:shot.to.y+.12+t*(.8+(i%3)*.2),z:shot.to.z+Math.sin(angle)*t*1.9};
-            smoke(p,(.27+t*.65)*Math.sqrt(fade),0x66717b);
-            if(t<.65)burst(p,.085*Math.sqrt(fade),0xffae4c);
+          const t=Math.min(1,(age-duration)/.72),fade=1-t;
+          if(t<.32){burst(shot.to,.35+ROCKET_SPLASH_RADIUS*.43*Math.sin(t/.32*Math.PI*.5),0xff9b42);burst(shot.to,.22+1.5*fade,0xffe2a2);}
+          for(let i=0;i<12;i++){
+            const angle=i*Math.PI/6,spread=ROCKET_SPLASH_RADIUS*Math.sin(t*Math.PI*.5)*.90;
+            const p={x:shot.to.x+Math.cos(angle)*spread,y:shot.to.y+.12+t*(1.1+(i%3)*.35),z:shot.to.z+Math.sin(angle)*spread};
+            smoke(p,(.35+t*1.1)*Math.sqrt(fade),0x66717b);
+            if(t<.65)burst(p,.14*Math.sqrt(fade),0xffae4c);
           }
         }else{
           const k=Math.max(0,1-(age-duration)/.075);
