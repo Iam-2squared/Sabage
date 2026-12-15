@@ -172,6 +172,27 @@ function boot() {
   let selectedWeapon:WeaponType='assault';
   const weaponOrder:readonly WeaponType[]=['assault','pump','sniper','rocket'];
   const weaponSlots=[...document.querySelectorAll<HTMLButtonElement>('[data-weapon]')];
+  const cooldownRings=weaponSlots.map(button=>{
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('aria-hidden','true');svg.classList.add('weapon-cooldown');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d','M50 5 H89 Q95 5 95 11 V89 Q95 95 89 95 H11 Q5 95 5 89 V11 Q5 5 11 5 H50');
+    path.setAttribute('pathLength','100');path.setAttribute('stroke-dasharray','0 100');
+    svg.append(path);button.append(svg);return {button,path};
+  });
+  function showWeaponCooldown(now:number){
+    const state=client?client.snapshot?.fireCooldown:simulation.actors.length?simulation.fireCooldown(simulation.player.id):undefined;
+    const waiting=!!state&&Number.isFinite(state.remaining)&&state.remaining>0&&Number.isFinite(state.duration)&&state.duration>0;
+    // Interpolate at most one snapshot interval. Never show ready until the
+    // authoritative cooldown is actually zero, even across a stalled socket.
+    const elapsed=client?Math.max(0,Math.min(.05,(now-client.snapshotReceivedAt)/1000)):0;
+    const remaining=waiting?Math.max(.001,state!.remaining-elapsed):0;
+    const progress=waiting?Math.min(99.9,Math.max(0,100*(1-remaining/state!.duration))):0;
+    for(const {button,path} of cooldownRings){
+      button.classList.toggle('cooling',waiting);
+      path.setAttribute('stroke-dasharray',progress.toFixed(1)+' 100');
+    }
+  }
   function selectWeapon(weapon:WeaponType){
     if(selectedWeapon!==weapon)controls.setScopeAllowed(weapon==='sniper');
     selectedWeapon=weapon;
@@ -308,6 +329,7 @@ function boot() {
 
   function setScreen(next: Screen) {
     screen = next;
+    if(next!=='battle')for(const {button,path} of cooldownRings){button.classList.remove('cooling');path.setAttribute('stroke-dasharray','0 100');}
     closeChat();chatInput.value='';chatStatus.hidden=true;renderChat();
     closePlayers();
     presentation.reset();resetSpectating();renderKillFeed([]);
@@ -463,6 +485,7 @@ function boot() {
       if(client){
         const snap=client.snapshot;
         if(snap&&snap.seq!==lastSnapshot){lastSnapshot=snap.seq;simulation.actors=[...snap.actors].sort((a,b)=>Number(b.id===snap.self)-Number(a.id===snap.self)).map(a=>({...a,isPlayer:a.id===snap.self}));simulation.crystals=snap.crystals;simulation.elapsed=snap.elapsed;simulation.shots=snap.shots;presentation.accept(simulation.actors,snap.elapsed,client.snapshotReceivedAt);ranking=snap.ranking??[];renderKillFeed(snap.killFeed??[]);updateHud(now);}
+        showWeaponCooldown(now);
         if(simulation.actors.length)updateSpectating();
         if(now>=nextSend){nextSend=now+50;client.send(observing?{...IDLE_INPUT,scoped:false,skipDeathId}:{moveX:controls.moveX,moveZ:controls.moveY,yaw:controls.yaw,pitch:viewPitch(),shoot:controls.firing,sprint:controls.sprint,sneak:controls.sneaking,jump:controls.consumeJump(),scoped:controls.scoped,firstPerson,weapon:selectedWeapon});}
         if(simulation.actors.length){
@@ -487,6 +510,7 @@ function boot() {
         aimOrigin: aim.origin, aimDirection: aim.direction });
       if (jump && wasGrounded && simulation.player.vy > 0) audio.play('jump');
       updateHud(now);
+      showWeaponCooldown(now);
       damageLabels.add(simulation.shots,simulation.player.id);
       radar.update(simulation.player,simulation.actors,controls.yaw);
       if (simulation.result) showResult();

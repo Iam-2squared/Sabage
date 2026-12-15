@@ -8,6 +8,8 @@ export const KILL_FEED_SECONDS = 8;
 export interface KillEvent { id:number; killerId:number; victimId:number; killerName:string; victimName:string; at:number }
 export interface DeathInfo { event:KillEvent; respawnAt:number }
 export type WeaponType='assault'|'pump'|'sniper'|'rocket';
+export const ROCKET_SPLASH_RADIUS=7;
+export type FireCooldown={remaining:number;duration:number};
 export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infinity,spread:0},pump:{interval:.85,body:32,head:44,pellets:5,range:28,spread:.055},sniper:{interval:1.35,body:85,head:150,pellets:1,range:Infinity,spread:0},rocket:{interval:2.4,body:110,head:110,pellets:1,range:Infinity,spread:0}} as const;
 /** Pump damage is full through 5m, then drops sharply; other weapons are unchanged. */
 export function pelletDamage(weapon:WeaponType,headshot:boolean,distance:number):number{
@@ -55,7 +57,7 @@ export function postureScale(a:Actor):number{return a.sneaking?SNEAK_SCALE:1;}
 export function movementSpeed(input:PlayerInput):number{return input.sneak?SNEAK_SPEED:input.sprint?SPRINT_SPEED:WALK_SPEED;}
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '22';
+export const ARENA_MAP_VERSION = '23';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -512,6 +514,11 @@ export class Simulation {
   private randomState: number;
   private brains: Brain[] = [];
   private playerCooldown = 0;
+  private playerCooldownDuration=0;
+  /** Read-only HUD state from the same clock that gates actual shots. */
+  fireCooldown(id:number):FireCooldown{
+    return this.online?{remaining:this.onlineCooldown.get(id)??0,duration:this.onlineCooldownDuration.get(id)??0}:{remaining:this.playerCooldown,duration:this.playerCooldownDuration};
+  }
   get player(): Actor { return this.actors[0]; }
   get aliveCount(): number { return this.actors.filter(actor => actor.alive).length; }
   get zoneShrinking(): boolean { return this.elapsed >= ZONE_DELAY; }
@@ -765,7 +772,7 @@ export class Simulation {
       const shot:Shot={from,to,weapon,impact:hit.distance<limit,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:false};
       this.shots.push(shot);
       if(!shot.impact)return true;
-      const radius=4;
+      const radius=ROCKET_SPLASH_RADIUS;
       const origin=at(from,firingDirection,Math.max(0,hit.distance-.03));
       for(const target of this.actors){
         if(!target.alive||target.id===actor.id)continue;
@@ -845,7 +852,7 @@ export class Simulation {
       (right.z * input.moveX + forward.z * input.moveZ) * scale * speed * dt, true);
     this.playerCooldown = Math.max(0, this.playerCooldown - dt);
     if (input.shoot && this.playerCooldown <= 0) {
-      if (this.fire(player, input.aimDirection ?? direction(input.yaw, input.pitch), input.aimOrigin)) this.playerCooldown = WEAPONS[validWeapon(player.weapon)].interval;
+      if (this.fire(player, input.aimDirection ?? direction(input.yaw, input.pitch), input.aimOrigin)) this.playerCooldown=this.playerCooldownDuration=WEAPONS[validWeapon(player.weapon)].interval;
     }
     for (const actor of this.actors) {
       if (this.result) break;
@@ -870,6 +877,7 @@ export class Simulation {
   }
   private nextOnlineId = 1;
   private onlineCooldown = new Map<number, number>();
+  private onlineCooldownDuration = new Map<number, number>();
   private respawnAt = new Map<number, number>();
   private killSerial=0;
   private recentKills:KillEvent[]=[];
@@ -884,7 +892,7 @@ export class Simulation {
 
   leaveOnline(id: number): void {
     this.actors = this.actors.filter(a=>a.id!==id);
-    this.onlineCooldown.delete(id); this.respawnAt.delete(id);
+    this.onlineCooldown.delete(id); this.onlineCooldownDuration.delete(id); this.respawnAt.delete(id);
   }
 
   private respawnOnline(actor: Actor): void {
@@ -907,7 +915,7 @@ export class Simulation {
       }
     }
     actor.y=0;actor.vy=0;actor.jumpSerial=0;actor.landSerial=0;actor.sneaking=false;actor.hp=100;actor.shield=0;actor.alive=true;delete actor.death;
-    this.onlineCooldown.set(actor.id,0.5);
+    this.onlineCooldown.set(actor.id,0.5);this.onlineCooldownDuration.set(actor.id,0.5);
   }
 
   /** Shared collision-aware movement. The browser uses this only on disposable
@@ -976,7 +984,7 @@ export class Simulation {
           }
           origin=at(anchor,unit,distance);
         }
-        this.fire(a,ray,origin);this.onlineCooldown.set(a.id,WEAPONS[validWeapon(a.weapon)].interval+Math.max(-dt,remaining));
+        this.fire(a,ray,origin);const interval=WEAPONS[validWeapon(a.weapon)].interval;this.onlineCooldownDuration.set(a.id,interval);this.onlineCooldown.set(a.id,interval+Math.max(-dt,remaining));
       }else this.onlineCooldown.set(a.id,Math.max(0,remaining));
     }
     this.collectCrystals();
