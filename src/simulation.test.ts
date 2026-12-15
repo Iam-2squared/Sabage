@@ -153,19 +153,19 @@ describe('weapons and match lifecycle', () => {
 });
 
 describe('jump', () => {
-  it('reaches about 3.1m on open ground with no input delay',()=>{
+  it('reaches about 4.9m on open ground with no input delay',()=>{
     const sim=duel();sim.obstacles=[];sim.actors[1].alive=false;
-    sim.update(.01,{...IDLE_INPUT,jump:true});expect(sim.player.y).toBeGreaterThan(.09);
+    sim.update(.01,{...IDLE_INPUT,jump:true});expect(sim.player.y).toBeGreaterThan(.11);
     let peak=sim.player.y,air=.01;
     while(sim.player.y>0&&air<2){sim.update(.01,IDLE_INPUT);air+=.01;peak=Math.max(peak,sim.player.y);}
-    expect(peak).toBeGreaterThan(3);expect(peak).toBeLessThan(3.2);expect(air).toBeGreaterThan(1.25);expect(air).toBeLessThan(1.4);
+    expect(peak).toBeGreaterThan(4.8);expect(peak).toBeLessThan(5.0);expect(air).toBeGreaterThan(1.6);expect(air).toBeLessThan(1.8);
   });
   it('emits one takeoff and landing event without delaying the initial jump',()=>{
     const sim=duel();sim.obstacles=[];
     sim.update(.01,{...IDLE_INPUT,jump:true});
-    expect(sim.player.jumpSerial).toBe(1);expect(sim.player.vy).toBeGreaterThan(9);expect(sim.player.y).toBeGreaterThan(0);
+    expect(sim.player.jumpSerial).toBe(1);expect(sim.player.vy).toBeGreaterThan(11);expect(sim.player.y).toBeGreaterThan(0);
     sim.update(.01,{...IDLE_INPUT,jump:true});expect(sim.player.jumpSerial).toBe(1);
-    for(let i=0;i<150;i++)sim.update(.01,IDLE_INPUT);
+    for(let i=0;i<190;i++)sim.update(.01,IDLE_INPUT);
     expect(sim.player.landSerial).toBe(1);expect(sim.player.y).toBe(0);expect(sim.player.vy).toBe(0);
   });
   it('raises the actual hit regions, rejects air jumps and lands', () => {
@@ -177,7 +177,7 @@ describe('jump', () => {
     expect(sim.player.vy).toBeLessThan(vy);
     const head = sim.trace({ x: 0, y: 2.60 + sim.player.y, z: 10 }, direction(0), 1);
     expect(head.actor?.id).toBe(0); expect(head.headshot).toBe(true);
-    sim.update(1);sim.update(.25); expect(sim.player.y).toBe(0); expect(sim.player.vy).toBe(0);
+    sim.update(1);sim.update(.65); expect(sim.player.y).toBe(0); expect(sim.player.vy).toBe(0);
   });
 });
 
@@ -220,7 +220,7 @@ describe('shield, climbing and recoil-free shooting', () => {
     expect(sim.player.y).toBeCloseTo(3); expect(sim.isGrounded(sim.player)).toBe(true);
     sim.update(0.1,{...IDLE_INPUT,jump:true});
     expect(sim.player.y).toBeGreaterThan(3.3);
-    sim.update(1);sim.update(.3); expect(sim.player.y).toBeCloseTo(3);
+    sim.update(1);sim.update(.75); expect(sim.player.y).toBeCloseTo(3);
     sim.update(1,{...IDLE_INPUT,moveZ:1});
     sim.update(1); expect(sim.player.y).toBe(0);
   });
