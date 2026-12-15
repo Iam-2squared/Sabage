@@ -82,6 +82,7 @@ export class GameRenderer {
   private readonly gunGeometry = snowmanGun();
   private readonly pumpGeometry=snowmanGun('pump');
   private readonly sniperGeometry=snowmanGun('sniper');
+  private readonly rocketGeometry=snowmanGun('rocket');
   private readonly snowTexture=surfaceTexture('snow');
   private readonly iceTexture=surfaceTexture('ice');
   private readonly groundTexture=surfaceTexture('ground');
@@ -153,7 +154,7 @@ export class GameRenderer {
     this.boundaryWall.position.y = 4.5;
     this.scene.add(this.boundaryWall);
     this.disposables.push(boundaryGeometry, boundaryMaterial, wallGeometry, wallMaterial,
-      this.snowGeometry, this.accessoryGeometry, this.gunGeometry, this.pumpGeometry, this.sniperGeometry, this.snow, this.accessoryMaterial, this.shadowGeometry, this.shadowMaterial);
+      this.snowGeometry, this.accessoryGeometry, this.gunGeometry, this.pumpGeometry, this.sniperGeometry, this.rocketGeometry, this.snow, this.accessoryMaterial, this.shadowGeometry, this.shadowMaterial);
     this.disposables.push(this.crystalGeometry, this.crystalMaterial);
     for(const batch of [this.streaks,this.glow,this.bursts]){
       batch.count=0;batch.frustumCulled=false;batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -168,7 +169,7 @@ export class GameRenderer {
     const group = new THREE.Group();
     group.add(new THREE.Mesh(this.snowGeometry, this.snow));
     group.add(new THREE.Mesh(this.accessoryGeometry,this.accessoryMaterial));
-    for(const [name,geometry] of [['assault',this.gunGeometry],['pump',this.pumpGeometry],['sniper',this.sniperGeometry]] as const){
+    for(const [name,geometry] of [['assault',this.gunGeometry],['pump',this.pumpGeometry],['sniper',this.sniperGeometry],['rocket',this.rocketGeometry]] as const){
       const gun=new THREE.Mesh(geometry,this.accessoryMaterial);gun.position.set(.48,1.82,-.84);gun.name='gun-'+name;group.add(gun);
     }
     const shadow = new THREE.Mesh(this.shadowGeometry, this.shadowMaterial);
@@ -408,7 +409,7 @@ export class GameRenderer {
         const length=Math.hypot(shot.to.x-shot.from.x,shot.to.y-shot.from.y,shot.to.z-shot.from.z);
         if(!Number.isFinite(length)||length<.001)continue;
         if(this.tracers.length>=64)this.tracers.shift();
-        const duration=Math.max(.035,Math.min(.30,length/(shot.weapon==='sniper'?520:430)));
+        const duration=shot.weapon==='rocket'?Math.max(.055,Math.min(.60,length/180)):Math.max(.035,Math.min(.30,length/(shot.weapon==='sniper'?520:430)));
         const actor=renderActors.find(a=>a.id===shot.shooterId);
         // Start a visual flash near the held muzzle. Do not alter the ray.
         const flash=actor?{x:shot.from.x+Math.cos(actor.yaw)*.48-Math.sin(actor.yaw)*1.25,y:shot.from.y+.10,z:shot.from.z-Math.sin(actor.yaw)*.48-Math.cos(actor.yaw)*1.25}:shot.from;
@@ -431,7 +432,7 @@ export class GameRenderer {
         point(shot,back,a);point(shot,front,b);const span=a.distanceTo(b);
         if(span>.001){
           fxPose.position.copy(a).lerp(b,.5);fxPose.quaternion.setFromUnitVectors(this.fxAxis,b.sub(a).normalize());
-          const w=shot.weapon==='pump'?.022:shot.weapon==='sniper'?.037:.028;
+          const w=shot.weapon==='rocket'?.09:shot.weapon==='pump'?.022:shot.weapon==='sniper'?.037:.028;
           fxPose.scale.set(w,span,w);fxPose.updateMatrix();
           const n=this.streaks.count++;this.streaks.setMatrixAt(n,fxPose.matrix);this.streaks.setColorAt(n,color.setHex(0xffe9b0));
           fxPose.scale.set(w*3,span,w*3);fxPose.updateMatrix();
@@ -443,7 +444,7 @@ export class GameRenderer {
       }
       if(shot.impact&&age>=duration){
         const k=Math.max(0,1-(age-duration)/.075);
-        burst(shot.to,.08+.16*k,(shot.shieldDamage??0)>0?0x56c5ff:0xffd6a0);
+        burst(shot.to,shot.weapon==='rocket'?.45+1.35*k:.08+.16*k,shot.weapon==='rocket'?0xff8b3e:(shot.shieldDamage??0)>0?0x56c5ff:0xffd6a0);
       }
     }
     for(const batch of [this.streaks,this.glow,this.bursts]){

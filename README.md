@@ -54,3 +54,5 @@ Fire look: 2px initial touch slop instead of the entire FIRE button radius; cont
 Map 21 pump tuning: 5 pellets, 32 body / 44 head each at <=5m (160/220 max raw volley), linear falloff to 25% at 20m then zero at 28m. Existing .85s cooldown and spread retained. All pellets resolve against the same pre-damage target state, preventing same-volley penetration. Assault/sniper unchanged.
 
 PC weapon switching: mouse wheel down cycles assault → pump → sniper → assault, up reverses. No switching animation/cooldown; local HUD changes immediately and the model updates on the next frame. Existing server input cadence and shot cooldown are unchanged. Scroll inside chat and presence UI is not intercepted.
+
+Map 22: fourth weapon (rocket launcher), key 4 / touch / mouse wheel; user-provided 56px HUD image and original low-poly held model. Arcade balance: 110 direct damage, up to 80 splash within 4 game metres, 2.4s shared shot cooldown, no self-damage, no headshot bonus or scope. Cover blocks splash, server resolves hits immediately; moving tracer and burst are cosmetic. Existing weapons and persistent stats are unchanged. Physical-device balance and FPS are unmeasured.

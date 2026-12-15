@@ -7,8 +7,8 @@ export const KILLCAM_SECONDS = 5;
 export const KILL_FEED_SECONDS = 8;
 export interface KillEvent { id:number; killerId:number; victimId:number; killerName:string; victimName:string; at:number }
 export interface DeathInfo { event:KillEvent; respawnAt:number }
-export type WeaponType='assault'|'pump'|'sniper';
-export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infinity,spread:0},pump:{interval:.85,body:32,head:44,pellets:5,range:28,spread:.055},sniper:{interval:1.35,body:85,head:150,pellets:1,range:Infinity,spread:0}} as const;
+export type WeaponType='assault'|'pump'|'sniper'|'rocket';
+export const WEAPONS={assault:{interval:.17,body:26,head:52,pellets:1,range:Infinity,spread:0},pump:{interval:.85,body:32,head:44,pellets:5,range:28,spread:.055},sniper:{interval:1.35,body:85,head:150,pellets:1,range:Infinity,spread:0},rocket:{interval:2.4,body:110,head:110,pellets:1,range:Infinity,spread:0}} as const;
 /** Pump damage is full through 5m, then drops sharply; other weapons are unchanged. */
 export function pelletDamage(weapon:WeaponType,headshot:boolean,distance:number):number{
   const stats=WEAPONS[weapon],base=headshot?stats.head:stats.body;
@@ -17,7 +17,7 @@ export function pelletDamage(weapon:WeaponType,headshot:boolean,distance:number)
   const multiplier=distance<=5?1:distance<=20?1-.75*(distance-5)/15:.25*(1-(distance-20)/8);
   return Math.max(1,Math.round(base*multiplier));
 }
-export function validWeapon(v:unknown):WeaponType{return v==='pump'||v==='sniper'?v:'assault';}
+export function validWeapon(v:unknown):WeaponType{return v==='pump'||v==='sniper'||v==='rocket'?v:'assault';}
 export interface Actor {
   weapon?:WeaponType; sneaking?:boolean;
   /** Presentation event counters; no influence on physics or damage. */
@@ -55,7 +55,7 @@ export function postureScale(a:Actor):number{return a.sneaking?SNEAK_SCALE:1;}
 export function movementSpeed(input:PlayerInput):number{return input.sneak?SNEAK_SPEED:input.sprint?SPRINT_SPEED:WALK_SPEED;}
 export const MAP_HALF_SIZE = 74;
 export const ONLINE_HALF_SIZE = 86;
-export const ARENA_MAP_VERSION = '21';
+export const ARENA_MAP_VERSION = '22';
 export const TIER_HEIGHTS=[0,16,40] as const;
 export const PARKOUR_STEPS=12;
 export const PARKOUR_TOP=16;
@@ -758,6 +758,35 @@ export class Simulation {
       firingDirection = normalise({ x: target.x - from.x, y: target.y - from.y, z: target.z - from.z });
     }
     const weapon=validWeapon(actor.weapon),stats=WEAPONS[weapon];
+    // Arcade rocket: use the shared authoritative hit result and an occluded splash.
+    // The moving trail is cosmetic, as for the existing instant-hit weapons.
+    if(weapon==='rocket'){
+      const limit=450,hit=this.trace(from,firingDirection,actor.id,limit),to=at(from,firingDirection,hit.distance);
+      const shot:Shot={from,to,weapon,impact:hit.distance<limit,shooterId:actor.id,hitId:hit.actor?.id??null,headshot:false};
+      this.shots.push(shot);
+      if(!shot.impact)return true;
+      const radius=4;
+      const origin=at(from,firingDirection,Math.max(0,hit.distance-.03));
+      for(const target of this.actors){
+        if(!target.alive||target.id===actor.id)continue;
+        const direct=target===hit.actor;
+        const center={x:target.x,y:target.y+1.25*postureScale(target),z:target.z};
+        const delta={x:center.x-origin.x,y:center.y-origin.y,z:center.z-origin.z};
+        const distance=Math.hypot(delta.x,delta.y,delta.z);
+        if(!direct){
+          if(distance>=radius)continue;
+          if(distance>.001&&this.obstacles.some(b=>rayObstacle(origin,normalise(delta),b)<distance))continue;
+        }
+        const amount=direct?stats.body:Math.max(1,Math.round(80*(1-distance/radius)));
+        const hp=target.hp,shield=target.shield;
+        this.damage(target,amount,actor);
+        const feedback:Shot=direct?shot:{from:to,to,weapon,shooterId:actor.id,hitId:target.id,headshot:false,impact:false};
+        feedback.hitHead={x:target.x,y:target.y+NAME_HEIGHT*postureScale(target),z:target.z};
+        feedback.shieldDamage=shield-target.shield;feedback.damage=feedback.shieldDamage+hp-target.hp;
+        if(!direct)this.shots.push(feedback);
+      }
+      return true;
+    }
     // Resolve the entire volley before applying damage so a pellet cannot
     // travel through a target killed by another pellet from the same shot.
     const volley:{shot:Shot;target:Actor|null;distance:number}[]=[];

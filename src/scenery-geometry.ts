@@ -403,6 +403,17 @@ function mergeColored(pieces:{g:THREE.BufferGeometry,color:number}[]):THREE.Buff
 export function snowmanGun(weapon:WeaponType='assault'):THREE.BufferGeometry{
   const pieces:{g:THREE.BufferGeometry,color:number}[]=[];
   const put=(g:THREE.BufferGeometry,color:number,x:number,y:number,z:number)=>{g.translate(x,y,z);pieces.push({g,color});};
+  if(weapon==='rocket'){
+    const tube=(r1:number,r2:number,len:number,color:number,z:number)=>{const g=new THREE.CylinderGeometry(r1,r2,len,10);g.rotateX(Math.PI/2);put(g,color,0,0,z);};
+    tube(.16,.16,1.18,0x75805a,-.11);
+    tube(.20,.20,.18,0x34434b,-.65);
+    tube(.20,.20,.15,0x34434b,.46);
+    tube(.13,.18,.40,0xb8483e,-.84);
+    tube(.035,.13,.18,0xb8483e,-1.13);
+    put(new THREE.BoxGeometry(.12,.26,.15),0x465348,0,-.18,-.02);
+    put(new THREE.BoxGeometry(.10,.22,.14),0x465348,0,-.16,-.40);
+    return mergeColored(pieces);
+  }
   const length=weapon==='sniper'?1.0:weapon==='pump'?.78:.66;
   const color=weapon==='assault'?0xb6a17d:weapon==='pump'?0x7e8054:0x50656a;
   put(new THREE.BoxGeometry(.16,.20,length),color,0,0,-.10);

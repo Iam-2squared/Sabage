@@ -170,7 +170,7 @@ function boot() {
   let screen: Screen = 'start';
   let firstPerson=false;
   let selectedWeapon:WeaponType='assault';
-  const weaponOrder:readonly WeaponType[]=['assault','pump','sniper'];
+  const weaponOrder:readonly WeaponType[]=['assault','pump','sniper','rocket'];
   const weaponSlots=[...document.querySelectorAll<HTMLButtonElement>('[data-weapon]')];
   function selectWeapon(weapon:WeaponType){
     if(selectedWeapon!==weapon)controls.setScopeAllowed(weapon==='sniper');
@@ -198,7 +198,7 @@ function boot() {
   }
   document.addEventListener('keydown',e=>{
     if(screen!=='battle'||observing||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable]'))return;
-    const weapon=({'Digit1':'assault','Digit2':'pump','Digit3':'sniper'} as const)[e.code as 'Digit1'|'Digit2'|'Digit3'];
+    const weapon=({'Digit1':'assault','Digit2':'pump','Digit3':'sniper','Digit4':'rocket'} as const)[e.code as 'Digit1'|'Digit2'|'Digit3'|'Digit4'];
     if(weapon){e.preventDefault();selectWeapon(weapon);}
   });
   // Wheel events are handled immediately, including pointer-locked mouse
