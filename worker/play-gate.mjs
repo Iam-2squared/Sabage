@@ -19,7 +19,7 @@ async function check(env,token){
     if(!env[SECRET])throw Error('Missing game binding');
     headers.Authorization='Bearer '+env[SECRET];
   }
-  const request=new Request(KGS+path,{method:'POST',headers,body:JSON.stringify({token}),redirect:'error'});
+  const request=new Request(KGS+path,{method:'POST',headers,body:JSON.stringify({token}),redirect:'manual'});
   const service=env.KGS_AUTH||env.KGS_IDENTITY;
   const r=await (service?service.fetch(request):fetch(request));
   if(r.status===401)return 0;
