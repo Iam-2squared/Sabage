@@ -10,18 +10,12 @@ const {Miniflare,Response}=createRequire(pathJoin(runtime,'package.json'))('mini
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
 const origin='https://sabage.example.test',secret=randomBytes(32).toString('hex');
+const passes=[1,2].map(n=>['gp1_'+randomBytes(30).toString('base64url').slice(0,39),{id:'synthetic-'+n,name:'Test '+n}]);
 const mockCode=`
-const sessions=new Map();
+const sessions=new Map(${JSON.stringify(passes)});
 export default {async fetch(req,env){
   if(req.headers.get('Authorization')!=='Bearer '+env.SECRET)return new Response('forbidden',{status:404});
   const op=new URL(req.url).pathname.split('/').at(-1),body=await req.json();
-  if(op==='login'){
-    if(![1,2].includes(body.attendanceNumber)||body.accountPin!=='0123')return new Response('wrong',{status:401});
-    const token=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
-    const member={id:'synthetic-'+body.attendanceNumber,name:'Test '+body.attendanceNumber};
-    sessions.set(token,member);
-    return Response.json({member,token,expiresAt:new Date(Date.now()+60000).toISOString()});
-  }
   if(op==='logout'){sessions.delete(body.token);return Response.json({ok:true});}
   const member=sessions.get(body.token);
   return member?Response.json({member,expiresAt:new Date(Date.now()+60000).toISOString()}):new Response('expired',{status:401});
@@ -39,11 +33,14 @@ const dispatch=(p,opts={})=>mf.dispatchFetch(origin+p,opts);
 const headers={Origin:origin,'Content-Type':'application/json'};
 const clients=[];
 async function login(n){
-  const r=await dispatch('/api/login',{method:'POST',headers,body:JSON.stringify({cohortCode:'202511',attendanceNumber:n,accountPin:'0123',member:{id:'forged'}})});
-  assert.equal(r.status,200,await r.clone().text());
-  const body=await r.json();assert.deepEqual(body,{member:{name:'Test '+n}});
-  const cookie=r.headers.get('Set-Cookie');assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Strict/);assert.match(cookie,/Secure/);
-  return cookie.split(';')[0];
+  const token=passes[n-1][0];
+  const r=await dispatch('/api/kgs-play',{method:'POST',headers:{Origin:'https://kgs01.yosuke-gw.workers.dev','Content-Type':'application/x-www-form-urlencoded'},body:'token='+token});
+  assert.equal(r.status,303);
+  const cookie=r.headers.get('Set-Cookie');
+  assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Secure/);
+  const session=cookie.split(';')[0];
+  assert.deepEqual(await (await dispatch('/api/session',{headers:{Cookie:session}})).json(),{member:{name:'Test '+n}});
+  return session;
 }
 async function join(cookie){
   const r=await dispatch('/api/arena?map=25',{headers:{Origin:origin,Upgrade:'websocket',Cookie:cookie}});
@@ -69,7 +66,11 @@ try{
   assert.equal((await dispatch('/api/session')).status,401);
   assert.equal((await dispatch('/api/presence')).status,401);
   assert.equal((await dispatch('/api/arena?map=25',{headers:{Origin:origin,Upgrade:'websocket'}})).status,401);
-  assert.equal((await dispatch('/api/login',{method:'POST',headers:{...headers,Origin:'https://other.test'},body:'{}'})).status,403);
+  assert.equal((await dispatch('/api/kgs-play',{method:'POST',headers:{Origin:'https://other.test','Content-Type':'application/x-www-form-urlencoded'},body:'token='+passes[0][0]})).status,403);
+  assert.equal((await dispatch('/api/login',{method:'POST',headers,body:'{}'})).status,401);
+  assert.equal((await dispatch('/api/session',{headers:{Cookie:'__Host-sabage_session='+'A'.repeat(43)}})).status,401);
+  const clock=await (await dispatch('/api/kgs-play/clock.js')).text();
+  assert(!clock.includes('__name('));assert.match(clock,/location\.replace/);
   const c1=await login(1),c2=await login(2);
   assert.equal((await dispatch('/api/session',{headers:{Cookie:c1}})).status,200);
   assert.equal((await dispatch('/api/arena?map=20',{headers:{Origin:origin,Upgrade:'websocket',Cookie:c1}})).status,409);

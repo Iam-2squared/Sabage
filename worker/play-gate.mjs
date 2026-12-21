@@ -30,7 +30,7 @@ async function check(env,token){
 
 // Wall time accounts for device sleep. Monotonic time prevents a clock change
 // from extending the session. The game server independently enforces expiry.
-function clock(){
+const CLOCK_SCRIPT=`(function clock(){
   const tag=document.currentScript,ttl=Number(tag.dataset.ttl),url=tag.dataset.portal;
   const start=performance.now(),wall=Date.now(),label=document.createElement('span');
   label.setAttribute('role','timer');
@@ -58,17 +58,17 @@ function clock(){
   addEventListener('pageshow',e=>{if(e.persisted)location.reload();else tick()});
   addEventListener('DOMContentLoaded',tick);
   document.addEventListener('click',e=>{
-    if(e.target?.closest?.('#logout,[data-action="logout"],#signOut,#logoutButton')){
+    if(e.target?.closest?.('#logout,[data-action="logout"],#signOut,#logoutButton,#logout-button')){
       setTimeout(()=>stop('https://kgs01.yosuke-gw.workers.dev/#links'),400);
     }
   },true);
   setInterval(tick,400);
   tick();
-}
+})();`;
 
 export async function playGate(request,env,next){
   const url=new URL(request.url),p=url.pathname;
-  if(p==='/api/kgs-play/clock.js')return new Response('('+clock.toString()+')()',{
+  if(p==='/api/kgs-play/clock.js')return new Response(CLOCK_SCRIPT,{
     headers:{...noStore,'Content-Type':'text/javascript; charset=utf-8','X-Content-Type-Options':'nosniff'}});
   if(p==='/api/kgs-play'){
     if(request.method!=='POST'||request.headers.get('Origin')!==KGS||
