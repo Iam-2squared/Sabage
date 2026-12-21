@@ -1,3 +1,4 @@
+import {playGate} from './play-gate.mjs'
 import {DurableObject} from 'cloudflare:workers';
 import {Simulation,IDLE_INPUT,ARENA_MAP_VERSION,validWeapon,type Actor,type PlayerInput} from '../src/simulation';
 import {CHAT_LIMIT,CHAT_INTERVAL,cleanChat,type ChatMessage} from '../src/chat';
@@ -23,7 +24,7 @@ function validMember(m:Member){return typeof m?.id==='string'&&m.id.length>0&&m.
 function sessionCookie(t:string,age:number){return cookieName+'='+t+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;}
 function inputValue(v:unknown,lo:number,hi:number){return typeof v==='number'&&Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):0;}
 export function sanitizeInput(v:any):Input{return{moveX:inputValue(v?.moveX,-1,1),moveZ:inputValue(v?.moveZ,-1,1),yaw:inputValue(v?.yaw,-Math.PI*2,Math.PI*2),pitch:inputValue(v?.pitch,-0.85,0.95),weapon:validWeapon(v?.weapon),shoot:v?.shoot===true,sprint:v?.sprint===true,sneak:v?.sneak===true,jump:v?.jump===true,scoped:validWeapon(v?.weapon)==='sniper'&&v?.scoped===true,firstPerson:v?.firstPerson===true,skipDeathId:Number.isSafeInteger(v?.skipDeathId)&&v.skipDeathId>0?v.skipDeathId:undefined};}
-export default {async fetch(req:Request,env:Env):Promise<Response>{
+const gameWorker = {async fetch(req:Request,env:Env):Promise<Response>{
   const url=new URL(req.url),p=url.pathname;
   if(!p.startsWith('/api/'))return env.ASSETS.fetch(req);
   if(req.method==='POST'||p==='/api/arena'){if(req.headers.get('Origin')!==url.origin)return json({error:'forbidden'},403);}
@@ -162,3 +163,4 @@ export class Arena extends DurableObject<Env>{
     for(const p of this.peers.values())this.broadcast(p,this.sim.shots,body);
   }
 }
+export default {fetch(req:Request,env:Env){return playGate(req,env,()=>gameWorker.fetch(req,env))}}
