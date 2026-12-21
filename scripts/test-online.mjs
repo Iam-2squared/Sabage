@@ -34,7 +34,7 @@ const headers={Origin:origin,'Content-Type':'application/json'};
 const clients=[];
 async function login(n){
   const token=passes[n-1][0];
-  const r=await dispatch('/api/kgs-play',{method:'POST',headers:{Origin:'https://kgs01.yosuke-gw.workers.dev','Content-Type':'application/x-www-form-urlencoded'},body:'token='+token});
+  const r=await dispatch('/api/kgs-play',{method:'POST',redirect:'manual',headers:{Origin:'https://kgs01.yosuke-gw.workers.dev','Content-Type':'application/x-www-form-urlencoded'},body:'token='+token});
   assert.equal(r.status,303);
   const cookie=r.headers.get('Set-Cookie');
   assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Secure/);
